@@ -10,6 +10,15 @@ export type Mandate = "inget" | "grans" | "fritt";
 export type Home = "ringt" | "sms" | "inget";
 export type PersonKey = "hedvig" | "alex" | "motpart" | "specialist";
 export type CounterpartMove = "hela" | "mindre" | "vantar" | "annan";
+export type MondayChoice = "flytta" | "hedvig" | "privat";
+export type WarningChoice = "ring" | "vanta";
+export type DealChoice = "a" | "b" | "c";
+
+export interface Prediction2 {
+  counter: "ja" | "nej"; // tror du att motbudet godtas?
+  cash14: "under" | "lag" | "hog"; // kassan dag 14: under noll, 0–10 000 kr, över 10 000 kr
+  confidence: number;
+}
 
 export interface Prediction {
   cash: "aldrig" | "tidigt" | "senare";
@@ -26,6 +35,18 @@ export interface Choices {
   mandate: Mandate;
   home: Home;
   prediction?: Prediction;
+  monday?: MondayChoice; // utelämnat: förfallet flyttas automatiskt (steg 1)
+  warning?: WarningChoice; // utelämnat: vänta (steg 1)
+  deal?: DealChoice; // utelämnat: inget möte i vecka 2
+}
+
+/** Läget efter vecka 1, som villkoren i fredagens möte bygger på. */
+export interface WeekSummary {
+  motpartTrust: number;
+  promise: "hållet" | "brutet" | "omförhandlat" | "öppet" | null;
+  extOk: boolean;
+  move: CounterpartMove;
+  offer: Offer;
 }
 
 /** Det som är sant i omvärlden. Bestäms helt av spår och startfrö. */
@@ -56,6 +77,9 @@ export type Cause =
   | "mandate"
   | "home"
   | "world"
+  | "choice:monday"
+  | "choice:warning"
+  | "choice:deal"
   | `action:${ActionId}`;
 
 export interface Consequence {
@@ -65,6 +89,7 @@ export interface Consequence {
 }
 
 export interface RelationChange {
+  day: number;
   delta: number;
   reason: string;
   cause: Cause;
@@ -80,12 +105,14 @@ export interface PromiseRecord {
   to: string;
   text: string;
   status: "hållet" | "brutet" | "omförhandlat" | "öppet";
+  settledDay?: number;
 }
 
 export interface Receivable {
   label: string;
   amount: Ore;
   due: number;
+  known: number;
 }
 
 export interface Outcome {
@@ -106,4 +133,13 @@ export interface Outcome {
   needAfter16: boolean;
   postponed: boolean;
   failedAssumptions: Prediction["assumption"][];
+  medalDays: Record<string, number>;
+  binds: { text: string; day: number }[];
+  proofs: { text: string; day: number }[];
+  captable: Record<string, number>;
+  privateCash: Ore;
+  mondayGap: Ore | null; // vad som saknades på måndagen innan spelaren valde
+  needsWarning: boolean;
+  week1: WeekSummary;
+  dealAccepted: boolean | null; // godtogs motbudet (b)? null om inget motbud
 }

@@ -2,7 +2,8 @@ import { writeFileSync, mkdirSync } from "fs";
 import { formatKr } from "../src/engine/core";
 import { TRACKS, TRACK_ORDER } from "../src/engine/content";
 import { simulate, makeWorld, dayLabel, START_CASH } from "../src/engine/sim";
-import { PROFILES, BOARD, PREBOARD } from "../src/engine/common";
+import { PROFILES, BOARD, PREBOARD, MONDAY_TEXT, WARNING_CHOICES } from "../src/engine/common";
+import type { WeekSummary } from "../src/engine/types";
 import type { Choices, Offer, Mandate, Board, TrackId } from "../src/engine/types";
 
 const seedFor = (t: TrackId, ok: boolean) => {
@@ -109,6 +110,38 @@ for (const t of TRACK_ORDER) {
         const lines = r.consequences.filter((c) => !["home", "board"].includes(c.cause) && !c.text.startsWith("Ägarlånet"));
         sp += `**${o}${o === "C" ? "" : ok ? ", gynnsam omvärld" : ", ogynnsam omvärld"}, mandat ${m === "grans" ? "med gräns" : "saknas"}:** ${lines.map((c) => `${dayLabel(c.day)}: ${c.text}`).join(" ")}${r.medals.length ? ` *Medaljer: ${r.medals.join(", ")}.*` : ""}\n\n`;
       }
+}
+sp += `## Vecka 3 och 4: dagarna efter beslutet
+
+Efter klockan 16 går spelet vidare dag för dag till torsdag dag 14. Varje dag visar inkorgen det som hänt, kassan som grundaren ser den (bokfört plus prognos utifrån det som är känt) och kommande förfall. Händelser som beror på omvärlden syns först den dag de blir kända. Tre beslut kan dyka upp på vägen.
+
+### Måndag dag 4: förfallet går inte att betala
+
+Visas bara när kassan inte räcker måndag morgon.
+
+- **${MONDAY_TEXT.flytta.label}.** ${MONDAY_TEXT.flytta.detail} Tillgängligt bara om glappet är högst 18 500 kr. I digitalt beslutsstöd är det Teos lön som skjuts upp, vilket kostar relationen till honom.
+- **Ring Hedvig och be om ett ägarlån** (20 000–30 000 kr). ${MONDAY_TEXT.hedvig.detail} Sa du på torsdagen att planen höll kostar det förtroende.
+- **Låna ut pengar från ert privata sparande** (högst 20 000 kr av 25 000 kr). ${MONDAY_TEXT.privat.detail}
+
+### Tisdag dag 5: det går inte som planerat
+
+Visas bara när beskedet A har gett ett bakslag, ingen har mandat och grundaren inte redan visste. Valen: *${WARNING_CHOICES("motparten").ring.label.toLowerCase()}* eller *${WARNING_CHOICES("motparten").vanta.label.toLowerCase()}*. Att ringa räddar löftet i omförhandlad form men ger ingen medalj; att vänta ger samma utfall som i steg 1.
+
+`;
+const states: [string, WeekSummary][] = [
+  ["Efter en vecka där löftet hölls", { motpartTrust: 3, promise: "hållet", extOk: true, move: "hela", offer: "A" }],
+  ["Efter ett mindre steg", { motpartTrust: 2, promise: "hållet", extOk: true, move: "mindre", offer: "B" }],
+  ["Efter ett brutet löfte", { motpartTrust: -2, promise: "brutet", extOk: false, move: "vantar", offer: "A" }],
+];
+for (const t of TRACK_ORDER) {
+  const d = TRACKS[t];
+  sp += `## Vecka 4, fredag dag 8 – ${d.name}: ${d.deal.title.toLowerCase()}\n\nMotpart: **${d.deal.who.name}**, ${d.deal.who.role}. Före mötet gör spelaren en andra förutsägelse: godtas ett motbud, och var hamnar kassan dag 14?\n\n`;
+  sp += `### Tisdagens varning\n\n${d.warning.map((l) => `> ${l}`).join("\n>\n")}\n\n`;
+  for (const [name, w] of states) {
+    sp += `### ${name}\n\n${d.deal.intro(w).map((l) => `> ${l}`).join("\n>\n")}\n\n| | Alternativ | Pengar | Blir bindande | Öppet |\n|---|---|---|---|---|\n`;
+    for (const o of d.deal.options(w)) sp += `| ${o.id} | ${o.label} | ${o.detail} | ${o.binds} | ${o.available ? "ja" : `nej: ${o.why}`} |\n`;
+    sp += `\nMotbudet godtas i det här läget: **${d.deal.counterAccepted(w) ? "ja" : "nej"}**.\n\n`;
+  }
 }
 writeFileSync("docs/scenpaket-fore-klockan-16.md", sp);
 console.log("docs genererade");

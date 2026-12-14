@@ -9,6 +9,8 @@ export const INTRO = [
   "Du kan ringa och ändra på det mesta. De kommer att höra hur du säger det.",
 ];
 
+export const ABOUT = "Prototyp, steg 2. Två spelveckor i tre branscher: torsdagens beslut, veckan som följer och fredagens möte. Ett genomspel tar 20–25 minuter och kan sparas och återupptas. Allt i spelet är fiktivt.";
+
 export const PROFILES: Record<ProfileId, { name: string; line: string; detail: string }> = {
   forskare: {
     name: "Forskare med ett resultat",
@@ -141,6 +143,7 @@ export const HOME: Record<Home, string> = {
 };
 
 export const MEDAL_TEXT: Record<string, string> = {
+  "Rätt fråga i tid": "Du kontrollerade det avgörande antagandet innan du band dig.",
   "Tidigt besked": "En avvikelse flaggades innan motparten behövde planera om, och motparten hann ändra sin plan.",
   "Mandat som höll": "En kollega hade ett uttryckligt mandat och fattade rätt slags beslut medan du inte var där.",
 };
@@ -159,6 +162,12 @@ export const CAUSE_TEXT = (c: string, t: TrackDef): string => {
       return "hur du hanterade hämtningen";
     case "world":
       return "omvärlden, inte ditt val";
+    case "choice:monday":
+      return "ditt beslut på måndagsmorgonen";
+    case "choice:warning":
+      return "ditt beslut på tisdagskvällen";
+    case "choice:deal":
+      return "ditt besked på fredagens möte";
     case "action:motpart":
       return `samtalet med ${t.motpart.name}`;
     case "action:genomgang":
@@ -175,3 +184,23 @@ export const CAUSE_TEXT = (c: string, t: TrackDef): string => {
       return c;
   }
 };
+
+export const MONDAY_OPENING = (bal: string, gap: string, label: string) => [
+  "Måndag klockan 07.30. Banken drar betalningen klockan 10.",
+  `${label}: 20 000 kr. På kontot finns ${bal}. Det saknas ${gap}.`,
+];
+
+export const MONDAY_TEXT = {
+  flytta: { label: "Be mottagaren flytta förfallet till tisdag dag 12", detail: "Kostar 1 500 kr i dröjsmålsavgift. Mottagaren minns det." },
+  hedvig: { label: (amount: string) => `Ring Hedvig och be om ett ägarlån på ${amount}`, detail: "Återbetalas dag 14 med 500 kr i avgift. Hedvig får veta läget nu." },
+  privat: { label: (amount: string) => `Låna ut ${amount} till bolaget från ert privata sparande`, detail: "Ni har 25 000 kr i buffert. Alex vet inte om det än." },
+};
+
+export const WARNING_CHOICES = (motpart: string) => ({
+  ring: { label: `Ring ${motpart} själv i kväll`, detail: "Ett obekvämt samtal nu. Du får inte tillbaka de förlorade dagarna." },
+  vanta: { label: "Vänta och se om det löser sig till fredag", detail: "Ingen behöver få veta något i kväll." },
+});
+
+export const PREDICTION2_INTRO = [
+  "Fredag dag 8, före mötet. Skriv ner vad du tror innan du hör budet i detalj.",
+];

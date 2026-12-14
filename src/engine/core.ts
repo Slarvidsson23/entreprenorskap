@@ -41,6 +41,8 @@ export interface CashEvent {
   label: string;
   status: CashStatus;
   cause?: string; // id för beslutet eller händelsen som skapade posten
+  known?: number; // dag då grundaren får veta om posten (standard: dagen beslutet fattades)
+  expectedDay?: number; // dag grundaren tror att posten infaller, tills den blir känd
 }
 
 export interface DayBalance {

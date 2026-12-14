@@ -128,7 +128,7 @@ Mandat: *Behåll alla samtal med Mikael själv* / *Ge Samira mandat att ringa Mi
 
 **B, ogynnsam omvärld, mandat med gräns:** måndag dag 4: Mikael lade resterande 70 burkar hos en annan leverantör. tisdag dag 5: Provet underkändes. Samira ringde Mikael samma dag och flyttade leveransen till tisdag dag 12. Han noterade det och gick vidare. tisdag dag 12: 30 burkar levererades efter omprovet. Mikael fakturerades 7 200 kr. *Medaljer: Tidigt besked.*
 
-**B, ogynnsam omvärld, mandat saknas:** måndag dag 4: Mikael lade resterande 70 burkar hos en annan leverantör. fredag dag 8: Provet underkändes. Du ringde Mikael på fredagen och flyttade leveransen till dag 12. tisdag dag 12: 30 burkar levererades efter omprovet. Mikael fakturerades 7 200 kr.
+**B, ogynnsam omvärld, mandat saknas:** måndag dag 4: Mikael lade resterande 70 burkar hos en annan leverantör. tisdag dag 5: Provet underkändes. Ett omprov bokades. fredag dag 8: Du ringde Mikael på fredagen och flyttade leveransen till dag 12. tisdag dag 12: 30 burkar levererades efter omprovet. Mikael fakturerades 7 200 kr.
 
 **C, mandat med gräns:** fredag dag 1: Tillverkarens produktionspass gick till Åker & Kvarn. tisdag dag 5: Mikael svarade vänligt på din fråga. Någon introduktion blev det inte än.
 
@@ -188,4 +188,212 @@ Mandat: *Behåll alla kontakter med testpartnern själv* / *Ge Amal mandat att t
 **B, ogynnsam omvärld, mandat saknas:** fredag dag 1: Rörelsepunkt bokade den större verifieringsplatsen. fredag dag 8: Delprovet genomfördes och stödjer det avgränsade kravet. tisdag dag 12: Liv Norén skriver att hennes syndikat vill se hela testet före nästa runda.
 
 **C, mandat med gräns:** fredag dag 1: Rörelsepunkt bokade platsen. Daniel Berg tackade Alma samma eftermiddag. måndag dag 4: Nästa lediga plats hos testpartnern är om sex veckor.
+
+## Vecka 3 och 4: dagarna efter beslutet
+
+Efter klockan 16 går spelet vidare dag för dag till torsdag dag 14. Varje dag visar inkorgen det som hänt, kassan som grundaren ser den (bokfört plus prognos utifrån det som är känt) och kommande förfall. Händelser som beror på omvärlden syns först den dag de blir kända. Tre beslut kan dyka upp på vägen.
+
+### Måndag dag 4: förfallet går inte att betala
+
+Visas bara när kassan inte räcker måndag morgon.
+
+- **Be mottagaren flytta förfallet till tisdag dag 12.** Kostar 1 500 kr i dröjsmålsavgift. Mottagaren minns det. Tillgängligt bara om glappet är högst 18 500 kr. I digitalt beslutsstöd är det Teos lön som skjuts upp, vilket kostar relationen till honom.
+- **Ring Hedvig och be om ett ägarlån** (20 000–30 000 kr). Återbetalas dag 14 med 500 kr i avgift. Hedvig får veta läget nu. Sa du på torsdagen att planen höll kostar det förtroende.
+- **Låna ut pengar från ert privata sparande** (högst 20 000 kr av 25 000 kr). Ni har 25 000 kr i buffert. Alex vet inte om det än.
+
+### Tisdag dag 5: det går inte som planerat
+
+Visas bara när beskedet A har gett ett bakslag, ingen har mandat och grundaren inte redan visste. Valen: *ring motparten själv i kväll* eller *vänta och se om det löser sig till fredag*. Att ringa räddar löftet i omförhandlad form men ger ingen medalj; att vänta ger samma utfall som i steg 1.
+
+## Vecka 4, fredag dag 8 – Digitalt beslutsstöd: kunden vill ha funktionen för sig själv
+
+Motpart: **Henrik Ås**, inköpschef hos kunden. Före mötet gör spelaren en andra förutsägelse: godtas ett motbud, och var hamnar kassan dag 14?
+
+### Tisdagens varning
+
+> Tisdag 16.40. Teo skriver i chatten.
+>
+> ”Integratören har suttit still sedan i går. Kundens dataskyddsombud vill ha ett PUB-avtal innan något lämnas ut. Petra vet inte om det än.”
+>
+> ”Jag kan skriva ett utkast i kväll. Men jag kan inte prata med kunden om avtal. Det har du sagt.”
+
+### Efter en vecka där löftet hölls
+
+> Fredag dag 8, klockan 13.00. Petra har bokat in dig hos sin chef, Henrik Ås. Han har tio minuter.
+>
+> – Petra säger att prognosen slår vår egen vid kampanjer. Jag vill att den bara finns hos oss.
+>
+> Han erbjuder ett betalt integrationsprojekt på 40 000 kr, mot att funktionen för kampanjprognoser blir exklusiv för dem i 18 månader.
+>
+> Siktlinje bygger något liknande. Två andra grossister har frågat er om samma funktion.
+
+| | Alternativ | Pengar | Blir bindande | Öppet |
+|---|---|---|---|---|
+| a | Acceptera projektet med exklusivitet | 20 000 kr på måndag dag 11 och 20 000 kr efter godkänd leverans. | Kampanjprognosen exklusiv för kunden i 18 månader. | ja |
+| b | Motbud: betalt specialarbete, ni behåller produkträttigheterna | 25 000 kr om han godtar: hälften på måndag, hälften efter leverans. Henrik lär fråga Petra först. | Specialarbete åt kunden. Funktionen får säljas till andra. | ja |
+| c | Tacka nej och sälj funktionen till fler | Inga pengar nu. Petra har lagt sitt namn på förslaget. | Inget. | ja |
+
+Motbudet godtas i det här läget: **ja**.
+
+### Efter ett mindre steg
+
+> Fredag dag 8, klockan 13.00. Petra har bokat in dig hos sin chef, Henrik Ås. Han har tio minuter.
+>
+> – Petra säger att prognosen slår vår egen vid kampanjer. Jag vill att den bara finns hos oss.
+>
+> Han erbjuder ett betalt integrationsprojekt på 40 000 kr, mot att funktionen för kampanjprognoser blir exklusiv för dem i 18 månader.
+>
+> Siktlinje bygger något liknande. Två andra grossister har frågat er om samma funktion.
+
+| | Alternativ | Pengar | Blir bindande | Öppet |
+|---|---|---|---|---|
+| a | Acceptera projektet med exklusivitet | 20 000 kr på måndag dag 11 och 20 000 kr efter godkänd leverans. | Kampanjprognosen exklusiv för kunden i 18 månader. | ja |
+| b | Motbud: betalt specialarbete, ni behåller produkträttigheterna | 25 000 kr om han godtar: hälften på måndag, hälften efter leverans. Henrik lär fråga Petra först. | Specialarbete åt kunden. Funktionen får säljas till andra. | ja |
+| c | Tacka nej och sälj funktionen till fler | Inga pengar nu. Petra har lagt sitt namn på förslaget. | Inget. | ja |
+
+Motbudet godtas i det här läget: **ja**.
+
+### Efter ett brutet löfte
+
+> Fredag dag 8, klockan 13.00. Petra har bokat in dig hos sin chef, Henrik Ås. Han har tio minuter.
+>
+> – Vi har haft en konsult som väntat på data i en vecka. Jag vill ha ordning på avtalen innan vi pratar om mer.
+>
+> Han erbjuder ett betalt integrationsprojekt på 20 000 kr, mot att funktionen för kampanjprognoser blir exklusiv för dem i 18 månader, och först när PUB-avtalet är undertecknat.
+>
+> Siktlinje bygger något liknande. Två andra grossister har frågat er om samma funktion.
+
+| | Alternativ | Pengar | Blir bindande | Öppet |
+|---|---|---|---|---|
+| a | Acceptera projektet med exklusivitet | 10 000 kr på måndag dag 11 och 10 000 kr efter godkänd leverans. | Kampanjprognosen exklusiv för kunden i 18 månader. | ja |
+| b | Motbud: betalt specialarbete, ni behåller produkträttigheterna | 25 000 kr om han godtar: hälften på måndag, hälften efter leverans. Henrik lär fråga Petra först. | Specialarbete åt kunden. Funktionen får säljas till andra. | ja |
+| c | Tacka nej och sälj funktionen till fler | Inga pengar nu. Petra har lagt sitt namn på förslaget. | Inget. | ja |
+
+Motbudet godtas i det här läget: **nej**.
+
+## Vecka 4, fredag dag 8 – Livsmedel: distributören vill ha ensamrätt
+
+Motpart: **Jonas Wik**, regional livsmedelsdistributör. Före mötet gör spelaren en andra förutsägelse: godtas ett motbud, och var hamnar kassan dag 14?
+
+### Tisdagens varning
+
+> Tisdag 16.40. Samira ringer från provköket.
+>
+> – Det nya partiet ligger utanför specifikationen. Omprovet tar tre dagar. Mikael räknar med hundra burkar på fredag.
+>
+> Hon väntar på att du ska säga något. Hon har inget mandat att ringa honom själv.
+
+### Efter en vecka där löftet hölls
+
+> Fredag dag 8, klockan 14.00. Jonas Wik driver en distribution med tolv kylbilar i regionen. Han har bokat en halvtimme.
+>
+> – Mikael säger att ni levererade det ni lovade. Det är ovanligt i den här branschen.
+>
+> Han lägger fram ett avtal: distributören betalar emballage och frakt, 15 000 kr, mot att ni lovar minst 300 burkar i månaden och ger honom ensamrätt i regionen i tolv månader.
+
+| | Alternativ | Pengar | Blir bindande | Öppet |
+|---|---|---|---|---|
+| a | Teckna avtalet med ensamrätt | 15 000 kr på måndag dag 11. | Minst 300 burkar i månaden och regional ensamrätt i tolv månader. | ja |
+| b | Motbud: ingen ensamrätt, 100 burkar i månaden | 6 000 kr i bidrag till frakten om han godtar. Jonas lär fråga Mikael om er först. | Minst 100 burkar i månaden, ingen ensamrätt. | ja |
+| c | Tacka nej och sälj själv till restaurangerna | Inga pengar nu. Ni behåller alla kanaler öppna. | Inget. | ja |
+
+Motbudet godtas i det här läget: **ja**.
+
+### Efter ett mindre steg
+
+> Fredag dag 8, klockan 14.00. Jonas Wik driver en distribution med tolv kylbilar i regionen. Han har bokat en halvtimme.
+>
+> – Jag har ätit er produkt på två restauranger. Jag vill veta om ni klarar volym.
+>
+> Han lägger fram ett avtal: distributören betalar emballage och frakt, 15 000 kr, mot att ni lovar minst 300 burkar i månaden och ger honom ensamrätt i regionen i tolv månader.
+
+| | Alternativ | Pengar | Blir bindande | Öppet |
+|---|---|---|---|---|
+| a | Teckna avtalet med ensamrätt | 15 000 kr på måndag dag 11. | Minst 300 burkar i månaden och regional ensamrätt i tolv månader. | ja |
+| b | Motbud: ingen ensamrätt, 100 burkar i månaden | 6 000 kr i bidrag till frakten om han godtar. Jonas lär fråga Mikael om er först. | Minst 100 burkar i månaden, ingen ensamrätt. | ja |
+| c | Tacka nej och sälj själv till restaurangerna | Inga pengar nu. Ni behåller alla kanaler öppna. | Inget. | ja |
+
+Motbudet godtas i det här läget: **ja**.
+
+### Efter ett brutet löfte
+
+> Fredag dag 8, klockan 14.00. Jonas Wik driver en distribution med tolv kylbilar i regionen. Han har bokat en halvtimme.
+>
+> – Jag hörde att en leverans till grossisten uteblev förra veckan. Jag vill förstå vad som hände innan vi pratar volym.
+>
+> Han lägger fram ett avtal: distributören betalar emballage och frakt, 15 000 kr, mot att ni lovar minst 300 burkar i månaden och ger honom ensamrätt i regionen i tolv månader.
+
+| | Alternativ | Pengar | Blir bindande | Öppet |
+|---|---|---|---|---|
+| a | Teckna avtalet med ensamrätt | 15 000 kr, men först efter ett godkänt omprov som ni betalar (2 000 kr). | Minst 300 burkar i månaden och regional ensamrätt i tolv månader. | ja |
+| b | Motbud: ingen ensamrätt, 100 burkar i månaden | 6 000 kr i bidrag till frakten om han godtar. Jonas lär fråga Mikael om er först. | Minst 100 burkar i månaden, ingen ensamrätt. | ja |
+| c | Tacka nej och sälj själv till restaurangerna | Inga pengar nu. Ni behåller alla kanaler öppna. | Inget. | ja |
+
+Motbudet godtas i det här läget: **nej**.
+
+## Vecka 4, fredag dag 8 – Medicinteknik: kapital nu, men från vem?
+
+Motpart: **Adrian Vale**, affärsutvecklare hos en nordisk distributör av rehabutrustning. Före mötet gör spelaren en andra förutsägelse: godtas ett motbud, och var hamnar kassan dag 14?
+
+### Tisdagens varning
+
+> Tisdag 16.40. Amal står i dörren med en utskrift.
+>
+> – Alma skickade partnerns checklista för fredagen. Den anger den nyare versionen. Vår riskanalys räcker inte.
+>
+> – Jag kan ta fram den nya till torsdag. Men det är du som har pratat med Alma.
+
+### Efter en vecka där löftet hölls
+
+> Fredag dag 8, klockan 15.00. Två erbjudanden ligger på bordet efter veckans test.
+>
+> Adrian Vale erbjuder utvecklingskapital mot exklusiv distribution i Norden i 24 månader. Hans företag säljer redan till regionernas hjälpmedelscentraler.
+>
+> Ester Berglund, tidigare laboratoriechef och affärsängel, har läst testprotokollet. Hon erbjuder 150 000 kr för 10 procent av bolaget, med rätt till en månadsrapport.
+>
+> Amal har frågat vem som äger frågan om produktansvar om Adrian säljer under eget namn.
+
+| | Alternativ | Pengar | Blir bindande | Öppet |
+|---|---|---|---|---|
+| a | Ta Adrians utvecklingskapital | 60 000 kr på måndag dag 11. | Exklusiv distribution i Norden i 24 månader. | ja |
+| b | Ta in Ester: 150 000 kr för 10 procent | Pengarna kommer på likviddagen, torsdag dag 14. Hon får en månadsrapport. | Ny delägare med rätt till information varje månad. | ja |
+| c | Tacka nej till båda och sök verifieringsmedel | Inga pengar nu. Ni behåller ägandet och alla distributionsvägar. | Inget. | ja |
+
+Motbudet godtas i det här läget: **ja**.
+
+### Efter ett mindre steg
+
+> Fredag dag 8, klockan 15.00. Två erbjudanden ligger på bordet efter veckans test.
+>
+> Adrian Vale erbjuder utvecklingskapital mot exklusiv distribution i Norden i 24 månader. Hans företag säljer redan till regionernas hjälpmedelscentraler.
+>
+> Ester Berglund, affärsängel, har läst delprovet. Hon kan tänka sig 75 000 kr för 6 procent, men säger att hon vill se hela testet innan hon går in med mer.
+>
+> Amal har frågat vem som äger frågan om produktansvar om Adrian säljer under eget namn.
+
+| | Alternativ | Pengar | Blir bindande | Öppet |
+|---|---|---|---|---|
+| a | Ta Adrians utvecklingskapital | 60 000 kr på måndag dag 11. | Exklusiv distribution i Norden i 24 månader. | ja |
+| b | Ta in Ester: 75 000 kr för 6 procent | Pengarna kommer på likviddagen, torsdag dag 14. Hon får en månadsrapport. | Ny delägare med rätt till information varje månad. | ja |
+| c | Tacka nej till båda och sök verifieringsmedel | Inga pengar nu. Ni behåller ägandet och alla distributionsvägar. | Inget. | ja |
+
+Motbudet godtas i det här läget: **ja**.
+
+### Efter ett brutet löfte
+
+> Fredag dag 8, klockan 15.00. Två erbjudanden ligger på bordet efter veckans test.
+>
+> Adrian Vale erbjuder utvecklingskapital mot exklusiv distribution i Norden i 24 månader. Efter den missade verifieringen sänker han beloppet och vill se ett nytt test först.
+>
+> Ester Berglund, affärsängel, vill se ett oberoende verifierat resultat innan hon investerar.
+>
+> Amal har frågat vem som äger frågan om produktansvar om Adrian säljer under eget namn.
+
+| | Alternativ | Pengar | Blir bindande | Öppet |
+|---|---|---|---|---|
+| a | Ta Adrians utvecklingskapital | 30 000 kr nu, resten efter ett nytt godkänt test. | Exklusiv distribution i Norden i 24 månader. | ja |
+| b | Ta in Ester: 75 000 kr för 6 procent | Pengarna kommer på likviddagen, torsdag dag 14. Hon får en månadsrapport. | Ny delägare med rätt till information varje månad. | nej: Ester vill se ett oberoende verifierat resultat först. |
+| c | Tacka nej till båda och sök verifieringsmedel | Inga pengar nu. Ni behåller ägandet och alla distributionsvägar. | Inget. | ja |
+
+Motbudet godtas i det här läget: **nej**.
 
