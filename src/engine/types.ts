@@ -43,6 +43,7 @@ export interface Choices {
   deal?: DealChoice; // utelämnat: inget möte i vecka 2
   content?: string; // innehållsversion; utelämnat: senaste
   life?: LifeId; // grundarens vardag; utelämnat: heltid
+  origin?: Record<string, string>; // valen i säsong 0; utelämnat: snabbstart utan säsong 0
 }
 
 /** Läget efter vecka 1, som villkoren i fredagens möte bygger på. */

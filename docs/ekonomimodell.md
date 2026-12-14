@@ -301,28 +301,28 @@ Osäkerhet: att kunden kan lämna ut data utan nya avtal (sannolikhet 45 %).
 | tidigt besked | A | gynnsam | inget | 85 000 kr | 33 629 kr | dag 4: 17 224 kr | 48 629 kr | hållet | +2 |
 | tidigt besked | A | gynnsam | grans | 85 000 kr | 33 629 kr | dag 4: 17 224 kr | 48 629 kr | hållet | +2 |
 | tidigt besked | A | gynnsam | fritt | 85 000 kr | 7 229 kr | dag 4: 17 224 kr | 22 229 kr | hållet | +2 |
-| tidigt besked | A | ogynnsam | inget | 85 000 kr | 33 629 kr | dag 4: 17 224 kr | 33 629 kr | brutet | -2 |
-| tidigt besked | A | ogynnsam | grans | 85 000 kr | 33 629 kr | dag 4: 17 224 kr | 33 629 kr | omförhandlat | +0 |
-| tidigt besked | A | ogynnsam | fritt | 85 000 kr | 7 229 kr | dag 4: 17 224 kr | 7 229 kr | omförhandlat | +0 |
+| tidigt besked | A | ogynnsam | inget | 85 000 kr | 33 629 kr | dag 4: 17 224 kr | 33 629 kr | brutet | -3 |
+| tidigt besked | A | ogynnsam | grans | 85 000 kr | 33 629 kr | dag 4: 17 224 kr | 33 629 kr | omförhandlat | -1 |
+| tidigt besked | A | ogynnsam | fritt | 85 000 kr | 7 229 kr | dag 4: 17 224 kr | 7 229 kr | omförhandlat | -1 |
 | tidigt besked | B | gynnsam | inget | 13 476 kr | 4 976 kr | inga | 89 976 kr | hållet | +1 |
 | tidigt besked | B | gynnsam | grans | 13 476 kr | 4 976 kr | inga | 89 976 kr | hållet | +1 |
 | tidigt besked | B | gynnsam | fritt | 13 476 kr | 4 976 kr | inga | 89 976 kr | hållet | +1 |
-| tidigt besked | B | ogynnsam | inget | 13 476 kr | 4 976 kr | inga | 89 976 kr | hållet | +1 |
-| tidigt besked | B | ogynnsam | grans | 13 476 kr | 4 976 kr | inga | 89 976 kr | hållet | +1 |
-| tidigt besked | B | ogynnsam | fritt | 13 476 kr | 4 976 kr | inga | 89 976 kr | hållet | +1 |
+| tidigt besked | B | ogynnsam | inget | 13 476 kr | 4 976 kr | inga | 89 976 kr | hållet | +0 |
+| tidigt besked | B | ogynnsam | grans | 13 476 kr | 4 976 kr | inga | 89 976 kr | hållet | +0 |
+| tidigt besked | B | ogynnsam | fritt | 13 476 kr | 4 976 kr | inga | 89 976 kr | hållet | +0 |
 | tidigt besked | C | – | grans | 17 976 kr | 9 476 kr | inga | 69 476 kr | – | +0 |
 | planen håller | A | gynnsam | inget | 55 000 kr | 3 629 kr | dag 4: 47 224 kr | 18 629 kr | hållet | +2 |
 | planen håller | A | gynnsam | grans | 55 000 kr | 3 629 kr | dag 4: 47 224 kr | 18 629 kr | hållet | +2 |
 | planen håller | A | gynnsam | fritt | 55 000 kr | 20 100 kr | dag 4: 47 224 kr, dag 11: 22 771 kr | 95 100 kr | hållet | +2 |
-| planen håller | A | ogynnsam | inget | 55 000 kr | 3 629 kr | dag 4: 47 224 kr | 3 629 kr | brutet | -2 |
-| planen håller | A | ogynnsam | grans | 55 000 kr | 3 629 kr | dag 4: 47 224 kr | 3 629 kr | omförhandlat | +0 |
-| planen håller | A | ogynnsam | fritt | 55 000 kr | 20 100 kr | dag 4: 47 224 kr, dag 11: 22 771 kr | 80 100 kr | omförhandlat | +0 |
+| planen håller | A | ogynnsam | inget | 55 000 kr | 3 629 kr | dag 4: 47 224 kr | 3 629 kr | brutet | -3 |
+| planen håller | A | ogynnsam | grans | 55 000 kr | 3 629 kr | dag 4: 47 224 kr | 3 629 kr | omförhandlat | -1 |
+| planen håller | A | ogynnsam | fritt | 55 000 kr | 20 100 kr | dag 4: 47 224 kr, dag 11: 22 771 kr | 80 100 kr | omförhandlat | -1 |
 | planen håller | B | gynnsam | inget | 50 500 kr | 34 847 kr | dag 4: 16 524 kr | 59 847 kr | hållet | +1 |
 | planen håller | B | gynnsam | grans | 50 500 kr | 34 847 kr | dag 4: 16 524 kr | 59 847 kr | hållet | +1 |
 | planen håller | B | gynnsam | fritt | 50 500 kr | 34 847 kr | dag 4: 16 524 kr | 59 847 kr | hållet | +1 |
-| planen håller | B | ogynnsam | inget | 50 500 kr | 34 847 kr | dag 4: 16 524 kr | 59 847 kr | hållet | +1 |
-| planen håller | B | ogynnsam | grans | 50 500 kr | 34 847 kr | dag 4: 16 524 kr | 59 847 kr | hållet | +1 |
-| planen håller | B | ogynnsam | fritt | 50 500 kr | 34 847 kr | dag 4: 16 524 kr | 59 847 kr | hållet | +1 |
+| planen håller | B | ogynnsam | inget | 50 500 kr | 34 847 kr | dag 4: 16 524 kr | 59 847 kr | hållet | +0 |
+| planen håller | B | ogynnsam | grans | 50 500 kr | 34 847 kr | dag 4: 16 524 kr | 59 847 kr | hållet | +0 |
+| planen håller | B | ogynnsam | fritt | 50 500 kr | 34 847 kr | dag 4: 16 524 kr | 59 847 kr | hållet | +0 |
 | planen håller | C | – | grans | 55 000 kr | 39 347 kr | dag 4: 12 024 kr | 39 347 kr | – | +0 |
 
 Med sen inbetalning (A, tidigt besked, mandat med gräns): lägst 55 000 kr, kriser dag 4: 17 224 kr, dag 11: 26 371 kr.
@@ -411,6 +411,6 @@ Varje val slumpas bland de tillgängliga. Siffrorna visar spridningen, inte vad 
 
 | Spår | Kassa vecka 9, median | Lägst / högst | Kassakriser per säsong | Brutna löften per säsong | Tar slut före vecka 15 utan nya pengar |
 |---|---:|---:|---:|---:|---:|
-| Digitalt beslutsstöd | 162 325 kr | 952 kr / 447 105 kr | 1,7 | 0,1 | 21 % |
-| Livsmedel | 76 258 kr | 397,20 kr / 321 656,40 kr | 5,0 | 0,1 | 82 % |
-| Medicinteknik | 802 500 kr | 618 kr / 3 437 500 kr | 1,8 | 0,1 | 5 % |
+| Digitalt beslutsstöd | 127 719 kr | 2 692 kr / 476 021 kr | 1,8 | 0,1 | 30 % |
+| Livsmedel | 69 578 kr | 278 kr / 287 250,60 kr | 5,1 | 0,1 | 84 % |
+| Medicinteknik | 1 142 000 kr | 1 323 kr / 3 187 012 kr | 1,9 | 0,1 | 8 % |

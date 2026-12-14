@@ -17,6 +17,9 @@ import type {
 /** Det gränssnitt ett spår använder för att skriva följder. */
 export interface Ctx {
   world: World;
+  track: TrackId;
+  /** Kapitlets planerade inbetalning, i kronor. */
+  inflow: { label: string; amount: number; payer: string };
   k: Knowledge;
   offer: Offer;
   mandate: Mandate;
@@ -36,6 +39,12 @@ export interface Ctx {
   proof(text: string): void;
   bind(text: string): void;
   dilute(owner: string, postPpm: number): void;
+  /** Ändra hushållets buffert (öre). Negativt när hushållet betalar något. Gäller från den dag följden skrivs. */
+  household(delta: Ore): void;
+  /** Hushållets buffert just nu. */
+  householdNow(): Ore;
+  /** Bolagets saldo vid slutet av dagen `day`, givet det som hänt hittills. */
+  balanceAt(day: number): Ore;
   move(m: CounterpartMove): void;
   flag(name: string): void;
   hasFlag(name: string): boolean;
@@ -95,6 +104,12 @@ export interface RequestDef {
   options: { id: string; label: string; detail: string }[];
   /** Innehållsversionen som scenen infördes i. Äldre sparfiler spelas upp utan den. */
   since?: string;
+  /** Innehållsversionen som scenen ersattes i. Nyare genomspel får den inte. */
+  until?: string;
+  /** Text som beror på läget, till exempel kandidater som bestäms av fröet. Ersätter `text`. */
+  textFor?(c: Ctx): string[];
+  /** Alternativ som beror på läget. Ersätter `options`. */
+  optionsFor?(c: Ctx): { id: string; label: string; detail: string }[];
   /** Visas förfrågan i den här omgången? Får bara bero på val och omvärld fram till `day`. */
   when(c: Ctx): boolean;
   /** Följder av svaret. `reply` är null om spelaren inte svarade. Följder dateras till `day` eller senare. */

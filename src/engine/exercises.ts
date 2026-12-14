@@ -387,7 +387,7 @@ export const TASKS: Task[] = [
     goal: "Skilja på det ditt beslut orsakade och det som kom från omvärlden, och ändra ett villkor i samma läge.",
     entrecomp: ["Lära genom erfarenhet", "Hantera osäkerhet och risk"],
     minutes: 5,
-    intro: ["Spelet har räknat fram två veckor med samma omvärld (frö 1), för olika besked: jämförelse på riktiga data till fredag, eller på syntetiska data. Omvärlden är densamma: exporten saknade ett år."],
+    intro: ["Spelet har räknat fram två veckor med samma omvärld, för olika besked: jämförelse på riktiga data till fredag, eller på syntetiska data. Omvärlden är densamma: exporten saknade ett år."],
     facts: [
       { text: "Riktiga data, Teo utan mandat: kassan dag 14 blir 75 500 kr. Jämförelsen saknar julkampanjen. Henrik frågar varför. Löftet till Petra brister.", source: "spelantagande" },
       { text: "Syntetiska data: kassan dag 14 blir 90 500 kr. Petra visar jämförelsen. Henrik ber om samma sak på riktiga data. Löftet hålls.", source: "spelantagande" },

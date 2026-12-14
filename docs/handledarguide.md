@@ -12,15 +12,25 @@ För dig som leder ett pass på en inkubator, ett innovationskontor, en kurs ell
 | Formulera ett besked eller en pitch som mottagaren kan återge | Ge Petra besked · Pitch till Henrik, Ester, Teo och Hedvig | Mobilisera andra, Värdera idéer |
 | Skilja på vad beslutet orsakade och vad som kom från omvärlden | Vad drev utfallet? · Lärandekvittot i kapitelbrevet | Lära genom erfarenhet |
 | Formulera en affärsidé och märka vad som är prövat | Affärsidékortet | Identifiera möjligheter, Vision |
-| Gå från behov till rekrytering och de första 30 dagarna | Rekrytering: Teos ersättare | Mobilisera resurser, Planering och ledning |
+| Gå från behov till rekrytering och de första 30 dagarna | Rekrytering: Teos ersättare · Rekryteringen i säsongens kapitel 3 och 4 | Mobilisera resurser, Planering och ledning |
 | Se samma läge från en annan stol | Byt perspektiv: investerare, styrelseordförande, stödaktör, företagscoach · Rollövningen | Värdera idéer, Planering och ledning |
+
+## Tre sätt att börja spelet
+
+- **Säsong 0: Innan bolaget** (10–15 minuter). Åtta scener där deltagaren bygger sin grundare: idén, bakgrunden, vardagen, vad Alex säger, vad mer som finns i livet (en sjuk mamma, en hund, ett uppdrag i bostadsrättsföreningen, en mistlur), pengarna, var hen träffar mentorn Margit och vad hen lovar sig själv. Allt följer med in i säsong 1 och syns som ett grundarkort.
+- **Guidad start.** Kapitel 1 på riktigt, i det spår deltagaren väljer. I varje scen står det vad hen ska göra, varför det spelar roll och vad hen ska titta efter. Handledningen går att stänga av. Bra för den som inte har spelat förut.
+- **Snabbstart.** Välj bolag, bakgrund och vardag och börja direkt.
+
+**Margit** är mentorn. Hon berättar gamla historier från sin beslagsfabrik i Anderstorp, som nästan är gåtor. Under varje historia finns ”Vad menar hon?”. Ett bra samtalsunderlag: låt deltagarna först gissa vad hon menar och sedan jämföra med tolkningen.
+
+**Rariteter** är sällsynta händelser, till exempel en donator som ger bort pengar mot märkliga villkor och en supertalang med konstiga krav. De är till för att det ska löna sig att spela igen. Villkoren står i `RARITY_CONDITIONS` i `src/engine/rarities.ts`, om du vill använda en i ett pass.
 
 ## Upplägg
 
-**25 minuter, enskilt.** Guidad start: vem bestämmer (3 min), kassan (4), en fråga till Petra (5), beskedet (5), vad drev utfallet (5), ny situation utan stöd (3).
+**25 minuter, enskilt.** Träningsrundan: vem bestämmer (3 min), kassan (4), en fråga till Petra (5), beskedet (5), vad drev utfallet (5), ny situation utan stöd (3).
 
 **60–75 minuter, i grupp.**
-1. Guidad start enskilt (25 min).
+1. Träningsrundan enskilt (25 min), eller guidad start i spelet.
 2. Parjämförelse (15 min). Den ena läser upp sitt besked till Petra. Den andra återberättar vad hen hörde innan hen ger synpunkter.
 3. Byt perspektiv (15 min). Samma läge, i säsongen eller fristående, som investerare, ordförande, stödaktör eller coach.
 4. Gemensam genomgång (10–20 min). Låt alla först skriva individuellt vad de visste när de valde. Jämför två olika välgrundade beslut, gärna med samma frö. Visa sedan vad som hände. Be var och en föreslå motpartens nästa fråga.
@@ -32,7 +42,7 @@ För dig som leder ett pass på en inkubator, ett innovationskontor, en kurs ell
 
 ## Stöd och bedömning
 
-- **Stöd i tre steg:** Visa hur (ett genomgånget exempel), Ge en ledtråd, och två godtagbara svar som visas efter ett eget försök. Den sista övningen i den guidade starten öppnar stödet först efter första försöket. Att använda stöd ändrar inget i spelet; det registreras bara vid försöket.
+- **Stöd i tre steg:** Visa hur (ett genomgånget exempel), Ge en ledtråd, och två godtagbara svar som visas efter ett eget försök. Den sista övningen i träningsrundan öppnar stödet först efter första försöket. Att använda stöd ändrar inget i spelet; det registreras bara vid försöket.
 - **Bedömning:** varje kriterium får 0 (saknas), 1 (finns men vagt) eller 2 (konkret och stöds av det som är känt i scenen). Kommentaren pekar på formuleringen den gäller.
 - **Regelbaserad:** samma svar ger samma omdöme, och ingen språkmodell används. Bedömningen gäller resonemanget före utfallet. Ett välgrundat beslut kan få gott omdöme även när utfallet blev dåligt.
 - **Belägg:** en mening som lovar ett utfall (”det blir säkert bättre”) markeras. ”Vi ska pröva om det blir bättre” markeras inte.

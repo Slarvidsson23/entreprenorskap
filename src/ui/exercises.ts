@@ -1,5 +1,5 @@
 /**
- * Övningarna i webbläsaren: lista, guidad start, enskilda uppgifter, perspektiv och handledarvy.
+ * Övningarna i webbläsaren: lista, träningsrundan, enskilda uppgifter, perspektiv och handledarvy.
  * Utkast och låsta försök sparas lokalt, skilt från säsongens sparfil. Inget här påverkar kassan.
  */
 import {
@@ -76,8 +76,13 @@ function taskHtml(t: Task, v: Extract<View, { v: "task" }>): string {
   const tried = attempts.length > 0;
   const pos = v.path ? `${v.path.indexOf(t.id) + 1} av ${v.path.length} · ` : "";
   const canHelp = t.guided || tried;
-  return `<p class="chapter-tag">${v.path ? "Guidad start · " : "Övning · "}${pos}cirka ${t.minutes} minuter</p>
+  const first = v.path && v.path.indexOf(t.id) === 0 && !tried;
+  return `<p class="chapter-tag">${v.path ? "Träningsrunda · " : "Övning · "}${pos}cirka ${t.minutes} minuter</p>
     <h2 tabindex="-1">${esc(t.title)}</h2>
+    ${first ? `<div class="note worked"><h3>Det här är träningsrundan</h3>
+      <p><b>Vad du gör:</b> sex korta uppgifter om ett och samma kundbeslut. Du läser underlaget, svarar och låser svaret. Sedan får du återkoppling på ditt resonemang, och går vidare.</p>
+      <p><b>Varför:</b> spelet kräver samma fyra saker hela tiden. Att se vem som bestämmer, räkna på kassan, ställa frågan som kan ändra beslutet och ge ett besked du kan hålla. Här övar du dem en i taget, innan du spelar.</p>
+      <p><b>Poängen</b> säger hur väl du har motiverat svaret, inte om du ”vann”. Ingenting här påverkar säsongen. Vill du hellre spela på riktigt med stöd, välj Guidad start på startsidan.</p></div>` : ""}
     <p class="lead">${esc(t.goal)}</p>
     ${p(t.intro)}
     <section class="facts-box"><h3>Underlag</h3><ul class="facts">${t.facts.map((f) => `<li><span class="src src-${f.source.replace(/\s/g, "-")}">${esc(SOURCE_LABEL[f.source])}${f.who ? `, ${esc(f.who)}` : ""}</span> ${esc(f.text)}</li>`).join("")}</ul></section>
@@ -98,7 +103,7 @@ function taskHtml(t: Task, v: Extract<View, { v: "task" }>): string {
     ${attempts.length > 1 ? `<p class="small">Dina försök: ${attempts.map((a, i) => `${i + 1}: ${a.total} av ${a.max}${a.support !== "ingen" ? ` (${a.support})` : ""}`).join(" · ")}</p>` : ""}
     <div class="row">
       ${v.result ? nextButtons(t, v) : ""}
-      <button class="ghost" data-ex="${v.path ? "leave" : "list"}">${v.path ? "Avsluta den guidade starten" : "Till övningarna"}</button>
+      <button class="ghost" data-ex="${v.path ? "leave" : "list"}">${v.path ? "Avsluta träningsrundan" : "Till övningarna"}</button>
     </div>`;
 }
 
@@ -119,8 +124,8 @@ function listHtml(): string {
   const other = ALL_TASKS.filter((t) => !GUIDED_PATH.includes(t.id) && !t.id.startsWith("pitch-"));
   return `<h2 tabindex="-1">Övningar</h2>
     <p>Varje övning har ett lärandemål, ett underlag där det står var varje uppgift kommer ifrån, stöd i tre steg och återkoppling på ditt resonemang. Inget påverkar säsongen. Dina svar sparas bara i den här webbläsaren.</p>
-    <div class="row"><button class="primary" data-ex="guided">Guidad start, cirka 25 minuter</button><button data-ex="handledare">För handledare</button><button data-ex="export">Ladda ned mina svar</button></div>
-    <h3>Guidad start, steg för steg</h3><ul class="plain">${guided.map(row).join("")}</ul>
+    <div class="row"><button class="primary" data-ex="guided">Träningsrundan, cirka 25 minuter</button><button data-ex="handledare">För handledare</button><button data-ex="export">Ladda ned mina svar</button></div>
+    <h3>Träningsrundan, steg för steg</h3><ul class="plain">${guided.map(row).join("")}</ul>
     <h3>Affärsidé, test och rekrytering</h3><ul class="plain">${other.map(row).join("")}</ul>
     <h3>Pitch till olika mottagare</h3><ul class="plain">${PITCH_TASKS.map(row).join("")}</ul>
     <h3>Byt perspektiv</h3><p class="small">Samma läge, en annan stol: klockan 16 i digitalspåret. I en pågående säsong finns knappen Byt perspektiv vid beskedet klockan 16 och vid fredagens möte.</p>
@@ -157,8 +162,8 @@ function handledareHtml(): string {
   return `<h2 tabindex="-1">För handledare</h2>
     <p class="lead">Lärandemål, bedömningsgrunder, vanliga missförstånd och upplägg för ett pass.</p>
     <section><h3>Två upplägg</h3>
-      <p><b>25 minuter, enskilt.</b> Guidad start: vem bestämmer (3 min), kassan (4), en fråga till Petra (5), beskedet (5), vad drev utfallet (5), ny situation utan stöd (3).</p>
-      <p><b>60–75 minuter, i grupp.</b> Guidad start enskilt (25). Parjämförelse (15): den ena läser upp sitt besked, den andra återberättar vad hen hörde innan hen ger synpunkter. Byt perspektiv (15): samma läge som investerare, ordförande, stödaktör eller coach. Gemensam genomgång (10–20): skriv först individuellt vad ni visste när ni valde. Jämför två olika välgrundade beslut, gärna med samma frö. Visa sedan vad som hände.</p>
+      <p><b>25 minuter, enskilt.</b> Träningsrundan: vem bestämmer (3 min), kassan (4), en fråga till Petra (5), beskedet (5), vad drev utfallet (5), ny situation utan stöd (3).</p>
+      <p><b>60–75 minuter, i grupp.</b> Träningsrundan enskilt (25). Parjämförelse (15): den ena läser upp sitt besked, den andra återberättar vad hen hörde innan hen ger synpunkter. Byt perspektiv (15): samma läge som investerare, ordförande, stödaktör eller coach. Gemensam genomgång (10–20): skriv först individuellt vad ni visste när ni valde. Jämför två olika välgrundade beslut, gärna med samma frö. Visa sedan vad som hände.</p>
       <p><b>Före och efter.</b> Före: kassaövningen utan att öppna stödet. Direkt efter: den nya situationen i livsmedel och en pitch till en ny mottagare. Efter en till två veckor: testloggen eller rekryteringen, utan påminnelse.</p></section>
     <section><h3>Varifrån kommer det här?</h3>
       <ul class="facts"><li><b>Forskning om lärande:</b> genomgångna exempel följda av egna problem, förklarande frågor och återkallning efter ett uppehåll (IES What Works Clearinghouse), formativ återkoppling som är konkret och användbar (Shute 2008), träning i att pröva idéer som hypoteser (Camuffo med flera).</li>

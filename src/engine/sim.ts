@@ -16,6 +16,7 @@ import {
   type Ore,
 } from "./core";
 import { chapterDef, chapterInfo } from "./season";
+import { originOf, extraRequests, happeningsFor, SELF_PROMISE } from "./origin";
 import type { Ctx, RequestDef } from "./track";
 import type {
   ActionId,
@@ -127,7 +128,7 @@ export function needsWarning(track: TrackId, world: World, k: Knowledge, c: Pick
 
 /** Alla förfrågningar i ett spår, i den ordning de visas. */
 export function requestsFor(track: TrackId, chapter = 2): RequestDef[] {
-  return [...chapterInfo(chapter).requests, ...chapterDef(track, chapter).requests].sort((a, b) => a.day - b.day || (a.id < b.id ? -1 : 1));
+  return [...chapterInfo(chapter).requests, ...chapterDef(track, chapter).requests, ...extraRequests(track, chapter)].sort((a, b) => a.day - b.day || (a.id < b.id ? -1 : 1));
 }
 
 export function hedvigAway(day: number, chapter = 2): boolean {
@@ -254,10 +255,11 @@ export function simulate(track: TrackId, profile: ProfileId, choices: Choices, s
   let seq = 0;
   const nextId = (prefix: string) => `${prefix}${ch}-${++seq}`;
   const requests: RequestRecord[] = [];
-  const flags = new Set<string>(carry?.flags ?? []);
+  const origin = ch === 1 && choices.origin ? originOf(choices.origin) : null;
+  const flags = new Set<string>([...(carry?.flags ?? []), ...(origin?.flags ?? [])]);
   let captable: Record<string, number> = carry ? { ...carry.captable } : { Grundarna: PPM };
   // Hushållets buffert i kapitel 1 beror på grundarens vardag. Därefter följer den med från kapitel till kapitel.
-  const privateStartCash = carry && carry.chapter > 1 ? carry.privateCash : kr(LIFE[choices.life ?? "heltid"].privateCash);
+  const privateStartCash = carry && carry.chapter > 1 ? carry.privateCash : kr(LIFE[choices.life ?? "heltid"].privateCash + (origin?.household ?? 0));
   let privateCash = privateStartCash;
   const people: Record<string, number> = { ...(carry?.people ?? {}) };
   const relStart = (p: PersonKey) => {
@@ -272,6 +274,11 @@ export function simulate(track: TrackId, profile: ProfileId, choices: Choices, s
     motpart: { start: relStart("motpart"), end: relStart("motpart"), changes: [] },
     specialist: { start: relStart("specialist"), end: relStart("specialist"), changes: [] },
   };
+  // Säsong 0 kan ändra hur Alex ser på bolaget från början.
+  if (origin && origin.alex) {
+    relations.alex.start += origin.alex;
+    relations.alex.end += origin.alex;
+  }
   let move: CounterpartMove = "vantar";
   let decisionDay = 0;
   let lastDay = 0;
@@ -282,8 +289,12 @@ export function simulate(track: TrackId, profile: ProfileId, choices: Choices, s
   const warn = needsWarning(track, world, k, choices);
   const relAt = (p: PersonKey, day: number) => relations[p].start + relations[p].changes.filter((c) => c.day <= day).reduce((a, c) => a + c.delta, 0);
 
+  const base0 = def.baseFor?.([...flags]) ?? {};
+  const inflow0 = base0.inflow ?? E.inflow;
   const ctx: Ctx = {
     world,
+    track,
+    inflow: { label: inflow0.label, amount: inflow0.amount, payer: inflow0.payer },
     k,
     offer: choices.offer,
     mandate: choices.mandate,
@@ -342,7 +353,20 @@ export function simulate(track: TrackId, profile: ProfileId, choices: Choices, s
     },
     hasFlag: (name) => flags.has(name),
     ctxFlags: () => [...flags],
+    household: (delta) => {
+      privateCash += delta;
+    },
+    householdNow: () => privateCash,
+    balanceAt: (day) => projectBalance(START, events, day)[day].balance,
   };
+
+  // Löftet grundaren gav sig själv i säsong 0. Det första brottet skrivs ut, en gång per säsong.
+  function breakSelf(kind: string, day: number, cause: Outcome["consequences"][number]["cause"]) {
+    if (!flags.has(`lofte-${kind}`) || flags.has("lofte-brutet")) return;
+    flags.add("lofte-brutet");
+    lastDay = day;
+    ctx.say(day, `Du skrev en mening i anteckningsboken kvällen före vecka 1: ”${SELF_PROMISE[kind]}”. I dag bröt du den.`, cause);
+  }
 
   // En fordran är inte kassa. Betalningen på förfallodagen blir en kassapost som pekar på fordran,
   // och den ersätts om fakturan säljs eller krediteras innan dess.
@@ -393,6 +417,7 @@ export function simulate(track: TrackId, profile: ProfileId, choices: Choices, s
   if (k.deepTalk) ctx.rel("specialist", 1, `Du tog dig tid att gå igenom underlaget med ${def.specialist.name}.`, "action:genomgang");
 
   // Styrelsen.
+  if (choices.board === "optimistisk") breakSelf("sanning", 0, "board");
   if (choices.board === "tidig") {
     const day = k.prognos ? 1 : 4;
     ctx.add({ id: `board-${day}-agarlan`, day, amount: kr(E.bridge), label: "Ägarlån enligt bryggmandat", status: "avtalat", cause: "board" });
@@ -447,17 +472,20 @@ export function simulate(track: TrackId, profile: ProfileId, choices: Choices, s
   } else if (home === "sms") {
     ctx.say(0, "Alex såg sms:et 16.50. Mormor hämtade.", "home");
     ctx.settle(pickup, "brutet");
+    breakSelf("hamtning", 0, "home");
     ctx.say(3, "På kylskåpet har någon skrivit ”mormor” över ditt namn på torsdagens rad.", "home");
     ctx.rel("alex", -1, "Mormor fick rycka in.", "home");
   } else {
     ctx.say(0, "Klockan 17.20 ringde förskolan.", "home");
     ctx.settle(pickup, "brutet");
+    breakSelf("hamtning", 0, "home");
     ctx.say(3, "– Jag kunde ha hämtat henne ändå, säger Alex vid diskbänken. Det var därför jag ville att du skulle ringa före fyra.", "home");
     ctx.rel("alex", -2, "Du hörde inte av dig.", "home");
   }
 
   // Dag för dag: kassakriser på morgonen, förfrågningar under dagen och fredagens möte.
   const reqDefs = requestsFor(track, ch);
+  const happenings = contentAtLeast(choices.content, "sasong-1.2") ? happeningsFor(ch) : [];
   let week1: WeekSummary | null = null;
   let dealAccepted: boolean | null = null;
   const hedvigLoans = () => crises.filter((c) => c.choice === "hedvig").length;
@@ -483,13 +511,20 @@ export function simulate(track: TrackId, profile: ProfileId, choices: Choices, s
       for (const e of events) if (e.day === d && e.voided === undefined && e.ref && debts.find((x) => x.id === e.ref)?.lender === "privat") privateCash += -e.amount;
       const bal = projectBalance(START, events, d)[d].balance;
       if (bal < 0) resolveCrisis(d, -bal);
-      for (const r of reqDefs.filter((x) => x.day === d && (!x.since || contentAtLeast(choices.content, x.since)))) {
+      for (const h of happenings.filter((x) => x.day === d)) {
+        at(d);
+        if (h.when(ctx)) h.run(ctx);
+      }
+      for (const r of reqDefs.filter((x) => x.day === d && (!x.since || contentAtLeast(choices.content, x.since)) && (!x.until || !contentAtLeast(choices.content, x.until)))) {
         at(d);
         if (!r.when(ctx)) continue;
+        const options = r.optionsFor ? r.optionsFor(ctx) : r.options;
+        const text = r.textFor ? r.textFor(ctx) : r.text;
         const raw = choices.replies?.[r.id];
-        const reply = raw && raw !== "ignorera" && r.options.some((o) => o.id === raw) ? raw : null;
+        const reply = raw && raw !== "ignorera" && options.some((o) => o.id === raw) ? raw : null;
         if (raw && raw !== "ignorera" && reply === null) throw new Error(`Okänt svar ${raw} på ${r.id}`);
-        requests.push({ id: r.id, day: r.day, from: r.from, role: r.role, text: r.text, options: r.options, reply });
+        requests.push({ id: r.id, day: r.day, from: r.from, role: r.role, text, options, reply });
+        at(d);
         r.resolve(ctx, reply);
       }
       if (d === DEAL_DAY) {
@@ -506,6 +541,7 @@ export function simulate(track: TrackId, profile: ProfileId, choices: Choices, s
           if (choices.deal === "b") dealAccepted = def.deal.counterAccepted(week1);
         }
       }
+      if ((captable.Grundarna ?? PPM) * 2 < PPM) breakSelf("majoritet", d, d === DEAL_DAY ? "choice:deal" : "choice:request");
     }
   }
 
@@ -574,7 +610,14 @@ export function simulate(track: TrackId, profile: ProfileId, choices: Choices, s
       flags.add("privat-lan");
       ctx.debt("Lån från grundaren, privat sparande", opt.amount, LOAN_DUE);
       ctx.say(d, `Du förde över ${formatKr(opt.amount)} från ert gemensamma sparkonto till bolaget innan banken öppnade. Kvar på kontot: ${formatKr(privateCash)}.`, "choice:crisis");
-      ctx.rel("alex", -1, "Hushållets buffert användes utan att ni pratat om det.", "choice:crisis");
+      if (flags.has("alex-grans")) {
+        ctx.say(d, "Du lovade Alex i april: inga pengar från sparkontot till bolaget utan att ni pratat först. Alex ser överföringen i appen klockan 11.", "choice:crisis");
+        ctx.rel("alex", -3, "Du bröt det ni kom överens om i april.", "choice:crisis");
+      } else if (flags.has("alex-lugnad")) {
+        ctx.say(d, "– Du sa att det gick bra, säger Alex på kvällen.", "choice:crisis");
+        ctx.rel("alex", -2, "Hushållets buffert användes, och du hade sagt att allt gick bra.", "choice:crisis");
+      } else ctx.rel("alex", -1, "Hushållets buffert användes utan att ni pratat om det.", "choice:crisis");
+      breakSelf("privat", d, "choice:crisis");
       if (choices.board !== "tidig") ctx.say(d, "Hedvig frågar varför ett lån från dig står i bokföringen utan styrelsebeslut.", "choice:crisis");
     } else {
       const r = receivables
