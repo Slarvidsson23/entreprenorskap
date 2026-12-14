@@ -484,7 +484,7 @@ function saveBox(): string {
   return `<details><summary>Sparfil</summary>
     <p class="small">Spelet sparas automatiskt i den här webbläsaren. Vill du fortsätta på en annan dator, eller skicka ditt genomspel till någon, kopierar du sparfilen. Den innehåller bara dina val och omvärldens frö.</p>
     <textarea id="save-out" rows="3" readonly>${esc(json)}</textarea>
-    <div class="row"><button data-act="copy-save">Kopiera</button><a class="button" download="entreprenorskapslyftet-sparfil.json" href="data:application/json;charset=utf-8,${encodeURIComponent(json)}">Ladda ned</a><span id="save-status" class="small" role="status"></span></div>
+    <div class="row"><button data-act="copy-save">Kopiera</button>${telemetryEnabled() ? `<a class="button" download="entreprenorskapslyftet-sparfil.json" href="data:application/json;charset=utf-8,${encodeURIComponent(json)}">Ladda ned</a>` : ""}<span id="save-status" class="small" role="status"></span></div>
     <label for="save-in" class="small">Läs in en sparfil</label>
     <textarea id="save-in" rows="3" placeholder="Klistra in en sparfil här"></textarea>
     <div class="row"><button data-act="load-save">Läs in</button><input type="file" id="save-file" accept="application/json,.json" aria-label="Välj sparfil"></div>
