@@ -129,7 +129,7 @@ Kapitel 1 börjar med spårets startkassa. Senare kapitel börjar med kassan fr�
 | Bud | 600 kr |  |
 | Belopp per månad | 36 000 kr |  |
 | Pris i motbud | 260 kr per hink |  |
-| counterVolume | 100 hinkar |  |
+| Volym i motbud, per månad | 100 hinkar |  |
 
 ### Livsmedel, kapitel 2: genomförbarhet
 
