@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { rng, projectBalance } from "../src/engine/core";
-import { TRACKS } from "../src/engine/content";
+import { chapterDef } from "../src/engine/season";
 import { newGame, step, replay, toSave, outcomeOf, rewind, rewindPoints, pendingRequest, STOPS, type Command, type Game } from "../src/engine/campaign";
 import { availableActions, knownEvents, HORIZON, isWeekend, scorePrediction2 } from "../src/engine/sim";
 import type { ProfileId, TrackId, Outcome } from "../src/engine/types";
@@ -8,12 +8,18 @@ import type { ProfileId, TrackId, Outcome } from "../src/engine/types";
 const tracks: TrackId[] = ["livsmedel", "medtech", "digital"];
 const profiles: ProfileId[] = ["forskare", "bransch"];
 
-/** Spelar ett helt spel med slumpade men giltiga val. */
-function playRandom(track: TrackId, profile: ProfileId, seed: number, policySeed: number): Game {
+/** Spelar en hel säsong, eller fram till och med kapitel `upTo`, med slumpade men giltiga val. */
+function playRandom(track: TrackId, profile: ProfileId, seed: number, policySeed: number, upTo = 4): Game {
   const r = rng(policySeed);
   const pick = <T,>(xs: readonly T[]) => xs[Math.floor(r() * xs.length)];
   let g = newGame(track, profile, seed);
   const go = (c: Command) => (g = step(g, c));
+  for (;;) {
+    playChapter();
+    if (g.chapter >= upTo) return g;
+    go({ t: "chapter" });
+  }
+  function playChapter() {
   go({ t: "pre", v: pick(["prognos", "specialist", "alex"] as const) });
   go({ t: "board", v: pick(["tidig", "optimistisk", "vanta"] as const) });
   const n = Math.floor(r() * 4);
@@ -31,11 +37,11 @@ function playRandom(track: TrackId, profile: ProfileId, seed: number, policySeed
     else if (g.phase === "request") go(pick(replyAlternatives(g))); else if (g.phase === "warning") go({ t: "warning", v: pick(["ring", "vanta"] as const) });
     else if (g.phase === "predict2") go({ t: "predict2", v: { counter: pick(["ja", "nej"] as const), cash14: pick(["lag", "mellan", "hog"] as const), confidence: 60 } });
     else if (g.phase === "deal") {
-      const opts = TRACKS[track].deal.options(outcomeOf(g)!.week1).filter((o) => o.available).map((o) => o.id);
+      const opts = chapterDef(track, g.chapter).deal.options(outcomeOf(g)!.week1).filter((o) => o.available).map((o) => o.id);
       go({ t: "deal", v: pick(opts) });
     }
   }
-  return g;
+  }
 }
 
 function crisisAlternatives(g: Game): Command[] {
@@ -54,9 +60,11 @@ describe("kampanjen över två veckor", () => {
     let games = 0;
     for (const t of tracks)
       for (const p of profiles)
-        for (let seed = 1; seed <= 40; seed++) {
+        for (let seed = 1; seed <= 15; seed++) {
           const g = playRandom(t, p, seed, seed * 7919 + (p === "bransch" ? 1 : 0));
           expect(g.phase).toBe("end");
+          expect(g.chapter).toBe(4);
+          expect(g.results.length).toBe(3);
           expect(g.day).toBe(HORIZON);
           expect(g.deal).not.toBeNull();
           const json = JSON.stringify(toSave(g));
@@ -65,13 +73,13 @@ describe("kampanjen över två veckor", () => {
           expect(JSON.stringify(outcomeOf(again))).toBe(JSON.stringify(outcomeOf(g)));
           games++;
         }
-    expect(games).toBe(240);
+    expect(games).toBe(90);
   });
 
   it("ett senare beslut ändrar aldrig det som redan hänt", () => {
     for (const t of tracks)
-      for (let seed = 1; seed <= 60; seed++) {
-        const g = playRandom(t, "forskare", seed, seed);
+      for (let seed = 1; seed <= 20; seed++) {
+        const g = playRandom(t, "forskare", seed, seed, 1 + (seed % 4));
         for (const point of rewindPoints(g)) {
           const at = rewind(g, point.keep);
           if (at.phase === "decide") continue; // klockan 16 är själva startpunkten
@@ -82,7 +90,7 @@ describe("kampanjen över två veckor", () => {
             at.phase === "crisis" ? crisisAlternatives(at)
             : at.phase === "request" ? replyAlternatives(at)
             : at.phase === "warning" ? [{ t: "warning", v: "ring" }, { t: "warning", v: "vanta" }]
-            : at.phase === "deal" ? TRACKS[t].deal.options(outcomeOf(at)!.week1).filter((o) => o.available).map((o) => ({ t: "deal", v: o.id }) as Command)
+            : at.phase === "deal" ? chapterDef(t, at.chapter).deal.options(outcomeOf(at)!.week1).filter((o) => o.available).map((o) => ({ t: "deal", v: o.id }) as Command)
             : [];
           for (const c of alternatives) {
             const o = outcomeOf(step(at, c))!;
@@ -96,7 +104,7 @@ describe("kampanjen över två veckor", () => {
   it("spelaren ser aldrig framtiden: det kända fram till i dag stämmer med verkligheten", () => {
     for (const t of tracks)
       for (let seed = 1; seed <= 40; seed++) {
-        const g = playRandom(t, "bransch", seed, seed + 1000);
+        const g = playRandom(t, "bransch", seed, seed + 1000, 1 + (seed % 4));
         const o = outcomeOf(g)!;
         for (const day of STOPS) {
           const seen = projectBalance(o.start, knownEvents(o, day), HORIZON);
@@ -113,7 +121,7 @@ describe("kampanjen över två veckor", () => {
   it("inga affärshändelser på helger, och alla belopp är hela ören", () => {
     for (const t of tracks)
       for (let seed = 1; seed <= 40; seed++) {
-        const o = outcomeOf(playRandom(t, "forskare", seed, seed + 5))!;
+        const o = outcomeOf(playRandom(t, "forskare", seed, seed + 5, 1 + (seed % 4)))!;
         for (const c of o.consequences) if (c.cause !== "home") expect(isWeekend(c.day)).toBe(false);
         for (const e of o.events) {
           expect(isWeekend(e.day)).toBe(false);
@@ -129,7 +137,7 @@ describe("kampanjen över två veckor", () => {
     let later = 0;
     for (const t of tracks)
       for (let seed = 1; seed <= 60; seed++) {
-        const g = playRandom(t, "forskare", seed, seed + 77);
+        const g = playRandom(t, "forskare", seed, seed + 77, 1 + (seed % 4));
         const o = outcomeOf(g)!;
         expect(Object.keys(g.crises).map(Number).sort((a, b) => a - b)).toEqual(o.crises.map((c) => c.day));
         for (const c of o.crises) {
@@ -148,7 +156,7 @@ describe("kampanjen över två veckor", () => {
   it("förfrågningar kräver svar samma dag, och den som inte svarar får ändå en följd", () => {
     for (const t of tracks)
       for (let seed = 1; seed <= 30; seed++) {
-        const g = playRandom(t, "bransch", seed, seed + 500);
+        const g = playRandom(t, "bransch", seed, seed + 500, 1 + (seed % 4));
         const o = outcomeOf(g)!;
         expect(o.requests.length).toBeGreaterThanOrEqual(3);
         for (const r of o.requests) {
@@ -164,6 +172,7 @@ describe("kampanjen över två veckor", () => {
       const seed = Array.from({ length: 500 }, (_, i) => i + 1).find((s) => {
         const g = newGame(t, "bransch", s);
         return !outcomeOf({ ...g, preBoard: "prognos", board: "tidig", offer: "A", mandate: "inget", home: "ringt" })!.world.extOk;
+        // kapitel 1: samma mekanik som i alla kapitel
       })!;
       let g = newGame(t, "bransch", seed);
       for (const c of [
@@ -192,8 +201,9 @@ describe("kampanjen över två veckor", () => {
     expect(() => step(g, { t: "next" })).toThrow();
     expect(() => step(g, { t: "board", v: "tidig" })).toThrow();
     expect(() => replay({ v: 1, content: "x", track: "medtech", profile: "forskare", seed: 1, commands: [] })).toThrow();
-    expect(() => replay({ v: 2, content: "x", track: "medtech", profile: "forskare", seed: 1, commands: [] })).toThrow(/version/);
-    expect(() => replay({ v: 3, content: "x", track: "medtech", profile: "forskare", seed: 1, commands: [{ t: "next" }] })).toThrow(/Kommando 1/);
+    expect(() => replay({ v: 3, content: "x", track: "medtech", profile: "forskare", seed: 1, commands: [] })).toThrow(/version/);
+    expect(() => replay({ v: 4, content: "x", track: "medtech", profile: "forskare", seed: 1, commands: [{ t: "next" }] })).toThrow(/Kommando 1/);
+    expect(() => step(newGame("medtech", "forskare", 3), { t: "chapter" })).toThrow();
   });
 
   it("förutsägelse 2 jämförs mot motpartens faktiska svar", () => {
@@ -202,5 +212,20 @@ describe("kampanjen över två veckor", () => {
     const sc = scorePrediction2("digital", g.prediction2!, o);
     expect(["ja", "nej"]).toContain(sc.counter.actual);
     expect(sc.hits).toBeGreaterThanOrEqual(0);
+  });
+
+  it("det som händer i ett kapitel följer med till nästa", () => {
+    for (const t of tracks)
+      for (let seed = 1; seed <= 12; seed++) {
+        const g = playRandom(t, "forskare", seed, seed + 300);
+        // Kapitel k+1 börjar med kapitel k:s kassa dag 14.
+        for (let i = 1; i < g.results.length; i++) expect(g.results[i].start).toBe(g.results[i - 1].cash14);
+        expect(outcomeOf(g)!.start).toBe(g.results[2].cash14);
+        // Ägarandelarna summerar alltid till 100 procent, också efter flera rundor.
+        expect(Object.values(outcomeOf(g)!.captable).reduce((a, b) => a + b, 0)).toBe(1_000_000);
+        // Åtaganden från tidigare kapitel finns kvar.
+        const o = outcomeOf(g)!;
+        for (const b of g.carry!.binds) expect(o.binds.some((x) => x.text === b.text && x.chapter === b.chapter)).toBe(true);
+      }
   });
 });

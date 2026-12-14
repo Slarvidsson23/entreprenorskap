@@ -260,3 +260,58 @@ describe("sex veckor framåt", () => {
     expect(salary(["teo-75"])).toBeGreaterThan(salary([]));
   });
 });
+
+describe("kapitel 1, 3 och 4", () => {
+  it("håller huvudboken, helgerna och kassan i alla kombinationer", async () => {
+    const { freshCarry } = await import("../src/engine/sim");
+    const { chapterDef } = await import("../src/engine/season");
+    let runs = 0;
+    for (const ch of [1, 3, 4])
+      for (const t of tracks)
+        for (const seed of [1, 2, 3, 4, 5, 6])
+          for (const b of boards)
+            for (const o of offers)
+              for (const m of mandates)
+                for (const acts of [[], ["kontroll"], ["motpart"]] as ActionId[][])
+                  for (const deal of ["a", "b", "c"] as const)
+                    for (const warning of ["ring", "vanta"] as const) {
+                      const base: Choices = { preBoard: "prognos", board: b, actions: acts, offer: o, mandate: m, home: "ringt", warning };
+                      const carry = freshCarry(t, ch);
+                      const probe = simulate(t, "forskare", base, seed, carry);
+                      const opt = chapterDef(t, ch).deal.options(probe.week1).find((x) => x.id === deal)!;
+                      if (!opt.available) continue;
+                      const a = simulate(t, "forskare", { ...base, deal }, seed, carry);
+                      expect(JSON.stringify(simulate(t, "forskare", { ...base, deal }, seed, carry))).toBe(JSON.stringify(a));
+                      expect(new Set(a.events.map((e) => e.id)).size).toBe(a.events.length);
+                      for (const e of a.events) {
+                        expect(Number.isInteger(e.amount)).toBe(true);
+                        expect([2, 3]).not.toContain(e.day % 7);
+                      }
+                      for (const r of a.receivables) expect([2, 3]).not.toContain(r.due % 7);
+                      for (const d of a.debts) expect([2, 3]).not.toContain(d.due % 7);
+                      for (const c of a.consequences) if (c.cause !== "home" && c.cause !== "carry") expect([2, 3]).not.toContain(c.day % 7);
+                      for (const x of a.series) expect(x.balance).toBeGreaterThanOrEqual(0);
+                      expect(a.promises.some((p) => p.to === "Alex")).toBe(true);
+                      runs++;
+                    }
+    expect(runs).toBeGreaterThan(5000);
+  });
+
+  it("varje kapitel har en varning när beskedet A möter ett bakslag utan mandat", async () => {
+    const { freshCarry } = await import("../src/engine/sim");
+    for (const ch of [1, 3, 4])
+      for (const t of tracks) {
+        const seed = Array.from({ length: 500 }, (_, i) => i + 1).find((s) => !makeWorld(t, s, ch).extOk)!;
+        const base: Choices = { preBoard: "prognos", board: "tidig", actions: [], offer: "A", mandate: "inget", home: "ringt" };
+        const vanta = simulate(t, "forskare", { ...base, warning: "vanta" }, seed, freshCarry(t, ch));
+        const ring = simulate(t, "forskare", { ...base, warning: "ring" }, seed, freshCarry(t, ch));
+        const grans = simulate(t, "forskare", { ...base, mandate: "grans" }, seed, freshCarry(t, ch));
+        const status = (x: typeof vanta) => x.promises.find((p) => p.to !== "Alex")!.status;
+        expect(vanta.needsWarning).toBe(true);
+        expect(status(vanta)).toBe("brutet");
+        expect(status(ring)).not.toBe("brutet");
+        expect(status(grans)).not.toBe("brutet");
+        expect(grans.medals).toContain("Mandat som höll");
+      }
+  });
+});

@@ -1,5 +1,6 @@
 // Texter som är gemensamma för alla tre spår.
 import { formatKr, kr } from "./core";
+import { dayLabel, type Opening } from "./sim";
 import type { TrackDef } from "./track";
 import type { ActionId, Board, CrisisChoice, Home, PreBoard, ProfileId, World, Knowledge } from "./types";
 
@@ -7,12 +8,12 @@ const lc = (x: string) => x.charAt(0).toLowerCase() + x.slice(1);
 const f = (n: number) => formatKr(kr(n));
 
 export const INTRO = [
-  "Det finns mindre på företagskontot än det som förfaller på måndag. Någon behöver ett besked i dag, någon annan har planerat sin kväll kring ett löfte du redan gett.",
+  "Åtta veckor, fyra torsdagar. Varje gång behöver någon ett besked före klockan 16, och någon annan har planerat sin kväll kring ett löfte du redan gett.",
   "Du kan ringa och ändra på det mesta. De kommer att höra hur du säger det.",
 ];
 
 export const ABOUT =
-  "Prototyp, steg 3. Två spelveckor i tre branscher: torsdagens beslut, veckan som följer och fredagens möte. Kassan kan ta slut vilken dag som helst, och andra människor hör av sig med egna frågor. Beloppen bygger på svenska exempel från 2026. Ett genomspel tar 25–30 minuter och kan sparas och återupptas. Allt i spelet är fiktivt.";
+  "Säsong 1: åtta spelveckor i fyra kapitel, från det första behovet till nästa finansiering. Kassa, avtal, lån och relationer följer med från kapitel till kapitel. Varje kapitel tar 25–30 minuter och spelet sparas mellan gångerna. Beloppen bygger på svenska exempel från 2026. Allt i spelet är fiktivt.";
 
 export const PROFILES: Record<ProfileId, { name: string; line: string; detail: string }> = {
   forskare: {
@@ -27,16 +28,14 @@ export const PROFILES: Record<ProfileId, { name: string; line: string; detail: s
   },
 };
 
-export const FACTS = (t: TrackDef) => [
-  `Kassa: ${f(t.econ.start)} på kontot.`,
-  `Måndag dag 4 förfaller ${f(t.econ.monday.amount)}: ${lc(t.econ.monday.label)}. Avtalat.`,
-  `Torsdag dag 7 förfaller ${f(t.econ.running.amount)}: ${lc(t.econ.running.label)}. Avtalat.`,
-  `Måndag dag 11 väntas ${f(t.econ.inflow.amount)}: ${lc(t.econ.inflow.label)}. Planerat.`,
+export const FACTS = (op: Opening) => [
+  `Kassa: ${formatKr(op.start)} på kontot.`,
+  ...op.events.slice(0, 6).map((e) => {
+    const cap = dayLabel(e.day).charAt(0).toUpperCase() + dayLabel(e.day).slice(1);
+    return `${cap} ${e.amount < 0 ? "förfaller" : "väntas"} ${formatKr(Math.abs(e.amount))}: ${lc(e.label)}. ${e.status.charAt(0).toUpperCase() + e.status.slice(1)}.`;
+  }),
   "Klockan 17 ska barnet hämtas på förskolan. Det är din tur.",
 ];
-
-/** Glappet på måndag om inget annat händer, så som prognosen visar det klockan 13.48. */
-export const baseGap = (t: TrackDef) => Math.max(0, t.econ.monday.amount - t.econ.start);
 
 export const PREBOARD: Record<PreBoard, { label: string; cost: string }> = {
   prognos: { label: "Öppna kassaprognosen", cost: "12 minuter" },
@@ -44,11 +43,13 @@ export const PREBOARD: Record<PreBoard, { label: string; cost: string }> = {
   alex: { label: "Skriv till Alex om hämtningen", cost: "12 minuter" },
 };
 
-export function preBoardResult(pb: PreBoard, t: TrackDef, w: World): string[] {
+export function preBoardResult(pb: PreBoard, t: TrackDef, w: World, op: Opening): string[] {
   if (pb === "prognos")
     return [
-      `Kassaprognosen visar det du anade. ${f(t.econ.start)} i dag. ${f(t.econ.monday.amount)} förfaller på måndag. Om inget annat händer saknas ${f(baseGap(t))} på måndag morgon.`,
-      `Nästa inbetalning, ${f(t.econ.inflow.amount)}, är planerad till dag 11. Den täcker glappet, men först en vecka efter förfallet. Allt du lovar i dag som kostar pengar före måndag gör glappet större.`,
+      `Kassaprognosen visar ${formatKr(op.start)} i dag. ${formatKr(op.mondayDue)} förfaller på måndag. ${op.gap > 0 ? `Om inget annat händer saknas ${formatKr(op.gap)} på måndag morgon.` : `Det räcker till måndag, med ${formatKr(op.balanceMonday)} kvar.`}`,
+      op.nextInflow
+        ? `Nästa inbetalning, ${formatKr(op.nextInflow.amount)}, är planerad till ${dayLabel(op.nextInflow.day)}. Allt du lovar i dag som kostar pengar före dess ${op.gap > 0 ? "gör glappet större" : "äter av marginalen"}.`
+        : "Ingen inbetalning är planerad de närmaste två veckorna.",
     ];
   if (pb === "specialist") {
     const hintOk = w.hintCorrect ? w.extOk : !w.extOk;
@@ -63,20 +64,22 @@ export const BOARD_OPENING = [
 ];
 
 export const BOARD = (t: TrackDef): Record<Board, { label: string; detail: string }> => ({
-  tidig: { label: "Berätta om måndagens glapp och be om ett bryggmandat", detail: `Styrelsen får veta nu. Du ber om ett räntefritt ägarlån på ${f(t.econ.bridge)} som återbetalas om sex veckor.` },
+  tidig: { label: "Visa kassaprognosen och be om ett bryggmandat", detail: `Styrelsen får veta läget nu. Du ber om ett räntefritt ägarlån på ${f(t.econ.bridge)} som återbetalas om sex veckor.` },
   optimistisk: { label: "Säg att planen håller", detail: "Inbetalningen dag 11 täcker. Mötet går vidare." },
   vanta: { label: "Säg att du återkommer i morgon med siffror", detail: "Du köper en dag." },
 });
 
-export function boardResult(b: Board, prognos: boolean, t: TrackDef): string[] {
+export function boardResult(b: Board, prognos: boolean, t: TrackDef, op: Opening): string[] {
   if (b === "tidig" && prognos)
     return [
-      `Du har siffrorna framför dig: ${f(baseGap(t))} saknas på måndag, inbetalningen kommer dag 11.`,
-      `Hedvig ställer två frågor och dikterar sedan till protokollet: VD får ta upp ett ägarlån på ${f(t.econ.bridge)}, med återbetalning måndag dag 46. Avvikelser rapporteras samma dag.`,
+      op.gap > 0
+        ? `Du har siffrorna framför dig: ${formatKr(op.gap)} saknas på måndag${op.nextInflow ? `, nästa inbetalning kommer ${dayLabel(op.nextInflow.day)}` : ""}.`
+        : `Du har siffrorna framför dig: måndagen klaras med ${formatKr(op.balanceMonday)} kvar, men marginalen är liten om något går snett.`,
+      `Hedvig ställer två frågor och dikterar sedan till protokollet: VD får ta upp ett ägarlån på ${f(t.econ.bridge)}, med återbetalning om sex veckor. Avvikelser rapporteras samma dag.`,
     ];
   if (b === "tidig")
     return [
-      "Du säger att det blir tight på måndag. Hedvig frågar hur mycket. Du har inte siffran framför dig.",
+      "Du säger att det kan bli tight. Hedvig frågar hur mycket. Du har inte siffran framför dig.",
       "– Mejla den i kväll, så tar vi beslutet per mejl. Pengarna kan komma på måndag morgon.",
     ];
   if (b === "optimistisk") return ["Hedvig nickar och går vidare till nästa punkt. Ingen frågar om måndagen."];
