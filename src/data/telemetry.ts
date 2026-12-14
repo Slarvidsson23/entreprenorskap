@@ -26,6 +26,7 @@ export interface PlaythroughRow {
   comment: string | null;
   survey: Survey | null;
   cohort: string | null;
+  submission_id: string;
 }
 
 /** Frivillig enkät efter spelet. Skalfrågor 1–5 och en grov bakgrundsfråga. Inga personuppgifter. */
@@ -75,6 +76,34 @@ export function cohort(): string | null {
   }
 }
 
+/** Lämna testomgången: testkoden tas bort ur webbläsaren och ur adressen. */
+export function leaveCohort() {
+  try {
+    localStorage.removeItem(COHORT_KEY);
+    const u = new URL(location.href);
+    if (u.searchParams.has("test")) {
+      u.searchParams.delete("test");
+      history.replaceState(null, "", u.toString());
+    }
+  } catch {
+    /* ingen lagring */
+  }
+}
+
+/** Ett stabilt id per inskick. Samma genomspel och kapitel ger samma id, så en dubblett avvisas av databasen. */
+export function submissionId(key: string): string {
+  const k = `entreprenorskapslyftet-inskick-${key}`;
+  try {
+    const old = localStorage.getItem(k);
+    if (old) return old;
+    const id = crypto.randomUUID();
+    localStorage.setItem(k, id);
+    return id;
+  } catch {
+    return crypto.randomUUID();
+  }
+}
+
 /** Slumpat id per webbläsare, så att omspel kan kopplas ihop utan att veta vem spelaren är. */
 export function clientId(): string {
   const k = "entreprenorskapslyftet-klient";
@@ -89,8 +118,9 @@ export function clientId(): string {
   }
 }
 
-export async function sendPlaythrough(row: PlaythroughRow): Promise<boolean> {
-  if (!telemetryEnabled()) return false;
+/** "ok" när raden sparats, "redan" när samma inskick redan finns, "fel" annars. */
+export async function sendPlaythrough(row: PlaythroughRow): Promise<"ok" | "redan" | "fel"> {
+  if (!telemetryEnabled()) return "fel";
   try {
     const r = await fetch(`${URL_}/rest/v1/playthroughs`, {
       method: "POST",
@@ -102,8 +132,9 @@ export async function sendPlaythrough(row: PlaythroughRow): Promise<boolean> {
       },
       body: JSON.stringify(row),
     });
-    return r.ok;
+    if (r.ok) return "ok";
+    return r.status === 409 ? "redan" : "fel";
   } catch {
-    return false;
+    return "fel";
   }
 }

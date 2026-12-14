@@ -202,7 +202,7 @@ describe("kampanjen över två veckor", () => {
     expect(() => step(g, { t: "board", v: "tidig" })).toThrow();
     expect(() => replay({ v: 1, content: "x", track: "medtech", profile: "forskare", seed: 1, commands: [] })).toThrow();
     expect(() => replay({ v: 3, content: "x", track: "medtech", profile: "forskare", seed: 1, commands: [] })).toThrow(/version/);
-    expect(() => replay({ v: 4, content: "x", track: "medtech", profile: "forskare", seed: 1, commands: [{ t: "next" }] })).toThrow(/Kommando 1/);
+    expect(() => replay({ v: 4, content: "sasong-1", track: "medtech", profile: "forskare", seed: 1, commands: [{ t: "next" }] })).toThrow(/Kommando 1/);
     expect(() => step(newGame("medtech", "forskare", 3), { t: "chapter" })).toThrow();
   });
 
@@ -227,5 +227,113 @@ describe("kampanjen över två veckor", () => {
         const o = outcomeOf(g)!;
         for (const b of g.carry!.binds) expect(o.binds.some((x) => x.text === b.text && x.chapter === b.chapter)).toBe(true);
       }
+  });
+});
+
+// ---------- Granskning 0.4.0: sparfiler och lagring ----------
+
+import { validateSave, SAVE_VERSION, CONTENT_VERSION } from "../src/engine/campaign";
+import { Store, KEY, ARCHIVE_KEY, type KV } from "../src/ui/storage";
+import { readFileSync, readdirSync, writeFileSync, existsSync } from "node:fs";
+
+class Mem implements KV {
+  m = new Map<string, string>();
+  getItem(k: string) { return this.m.get(k) ?? null; }
+  setItem(k: string, v: string) { this.m.set(k, v); }
+  removeItem(k: string) { this.m.delete(k); }
+}
+
+describe("sparfilen", () => {
+  it("ger läsbara besked för fel version, fel innehåll och trasiga kommandon", () => {
+    const g = playRandom("digital", "forskare", 3, 4, 1);
+    const ok = toSave(g);
+    expect(() => validateSave(ok)).not.toThrow();
+    expect(() => validateSave({ ...ok, v: SAVE_VERSION - 1 })).toThrow(/äldre version/);
+    expect(() => validateSave({ ...ok, v: SAVE_VERSION + 1 })).toThrow(/nyare version/);
+    expect(() => validateSave({ ...ok, content: "annat" })).toThrow(/innehållet/);
+    expect(() => validateSave({ ...ok, commands: [...ok.commands.slice(0, 2), { t: "flyga" }] })).toThrow(/Kommando 3/);
+    expect(() => validateSave({ ...ok, commands: [{ t: "decide", offer: "A" }] })).toThrow(/saknar fältet mandate/);
+    expect(() => validateSave("hej")).toThrow(/ingen sparfil/);
+    // Ett kommando som inte går att spela upp säger vilket det är.
+    expect(() => replay({ ...ok, commands: [{ t: "board", v: "tidig" }] as Command[] })).toThrow(/Kommando 1 \(board\)/);
+  });
+
+  it("sparfiler från publicerade versioner går fortfarande att spela upp", () => {
+    const dir = new URL("./fixtures/", import.meta.url);
+    // Skapa fixturerna första gången. De checkas in och ska sedan aldrig skrivas om.
+    if (!existsSync(new URL("sasong-1-digital.json", dir))) {
+      for (const [t, seed] of [["digital", 7], ["livsmedel", 8], ["medtech", 9]] as const)
+        writeFileSync(new URL(`sasong-1-${t}.json`, dir), JSON.stringify(toSave(playRandom(t, "forskare", seed, seed + 1, 4)), null, 1));
+    }
+    const files = readdirSync(dir).filter((f) => f.endsWith(".json"));
+    expect(files.length).toBeGreaterThanOrEqual(3);
+    for (const f of files) {
+      const save = JSON.parse(readFileSync(new URL(f, dir), "utf8"));
+      expect(save.content).toBe(CONTENT_VERSION);
+      const g = replay(save);
+      expect(g.commands.length).toBe(save.commands.length);
+    }
+  });
+
+  it("omspel och återgångspunkter visar kapitlet, och ett ignorerat svar ger en återgångspunkt", () => {
+    for (let s = 1; s <= 30; s++) {
+      const g = playRandom("digital", "forskare", s, s + 50, 2);
+      const pts = rewindPoints(g);
+      for (const p of pts) expect(p.label).toMatch(new RegExp(`^Kapitel ${g.chapter}: `));
+      g.commands.forEach((c, i) => {
+        const before = g.commands.slice(0, i).filter((x) => x.t === "chapter").length + 1;
+        if (c.t === "reply" && before === g.chapter) expect(pts.some((p) => p.keep === i)).toBe(true);
+      });
+    }
+  });
+});
+
+describe("lagringen i webbläsaren", () => {
+  const save = () => toSave(playRandom("livsmedel", "bransch", 2, 3, 1));
+
+  it("en flik skriver inte över det en annan flik har sparat", () => {
+    const kv = new Mem();
+    const a = new Store(kv), b = new Store(kv);
+    expect(a.write("x", "Spel", save()).ok).toBe(true);
+    b.adopt(b.current());
+    a.adopt(a.current());
+    expect(b.write("x", "Spel", save()).ok).toBe(true); // flik B sparar först
+    expect(a.stale()).toBe(true);
+    const r = a.write("x", "Spel", save());
+    expect(r.ok).toBe(false);
+    expect(r.ok === false && r.reason).toBe("konflikt");
+    expect(JSON.parse(kv.getItem(KEY)!).rev).toBe(2);
+  });
+
+  it("ett genomspel som ersätts finns kvar i arkivet och kan öppnas igen", () => {
+    const kv = new Mem();
+    const st = new Store(kv);
+    st.write("forsta", "Första", save());
+    st.archive(st.current()!);
+    st.clear();
+    st.write("andra", "Andra", save());
+    expect(st.archived().map((x) => x.name)).toEqual(["Första"]);
+    const back = st.takeFromArchive("forsta")!;
+    expect(replay(back.save).commands.length).toBeGreaterThan(0);
+    expect(st.archived()).toHaveLength(0);
+    expect(JSON.parse(kv.getItem(ARCHIVE_KEY)!)).toHaveLength(0);
+  });
+
+  it("säger ärligt när lagringen inte fungerar", () => {
+    const broken: KV = { getItem: () => null, setItem: () => { throw new Error("nej"); }, removeItem: () => undefined };
+    const st = new Store(broken);
+    expect(st.available).toBe(false);
+    const r = st.write("x", "Spel", save());
+    expect(r.ok).toBe(false);
+    expect(r.ok === false && r.reason).toBe("fel");
+    expect(new Store(null).write("x", "", save()).ok).toBe(false);
+  });
+
+  it("läser äldre sparningar utan id", () => {
+    const kv = new Mem();
+    kv.setItem(KEY, JSON.stringify(save()));
+    const cur = new Store(kv).current()!;
+    expect(cur.rev).toBe(0);
+    expect(replay(cur.save).track).toBe("livsmedel");
   });
 });

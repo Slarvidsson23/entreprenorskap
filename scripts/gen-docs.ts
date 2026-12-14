@@ -184,7 +184,7 @@ for (const t of TRACK_ORDER) {
     cash.push(o.series[14].balance);
     crises += g.results.reduce((a, r) => a + r.crises.length, 0) + o.crises.length;
     broken += g.results.filter((r) => r.promise === "brutet").length + (o.promises.some((p) => p.to !== "Alex" && p.status === "brutet") ? 1 : 0);
-    if (outlook(t, o).lowest.balance < 0) runsOut++;
+    if (outlook(t, o).firstGap) runsOut++;
   }
   cash.sort((a, b) => a - b);
   bal += `| ${chapterDef(t, 1).name} | ${formatKr(cash[Math.floor(N / 2)])} | ${formatKr(cash[0])} / ${formatKr(cash[N - 1])} | ${(crises / N).toFixed(1).replace(".", ",")} | ${(broken / N).toFixed(1).replace(".", ",")} | ${Math.round((runsOut / N) * 100)} % |\n`;

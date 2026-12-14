@@ -19,11 +19,14 @@ Entreprenörskapslyftet är ett webbaserat textdrama på svenska för vuxna som 
 - `say()` sätter dagen för efterföljande `rel()`, `settle()` och `medal()`. Skriv följden innan relationsändringen den förklarar.
 - **Säsong 1 har fyra kapitel** (`src/engine/season.ts`): kapitel 1 i `kapitel1.ts`, kapitel 2 i `content.ts`, kapitel 3 och 4 i `kapitel3.ts` och `kapitel4.ts`. Varje kapitel är dag 0–14. `carryFrom()` för över kassa, poster efter dag 14 (flyttade 14 dagar), fordringar, lån, flaggor, åtaganden, ägande och relationer. Motpartens relation följer bara med om det är samma person. Använd flaggor (`c.flag`) för att ett beslut ska få följder i ett senare kapitel, och `baseFor`/`onStart` för att läsa dem.
 - Förfallodagar för fordringar och lån ska ligga på vardagar även efter dag 14. Testerna kontrollerar det.
+- **Fordringar och lån är objekt med stabilt id** (`Receivable.id`, `Debt.id`). Betalningen är en kassapost med `ref` till objektet. En såld faktura ersätter sin betalning (`voided`), och ett lån räknas som obetalt tills återbetalningen faktiskt är gjord (`outstandingDebts`, `debtDueDay`). Skapa dem alltid via `c.receivable()` och `c.debt()`.
+- **En kalender**: `src/engine/calendar.ts` ger säsongsvecka, klockslag och Hedvigs frånvaro per kapitel. Skriv inga veckor eller dagar för hand i vyerna.
+- **Lagringen** ligger i `src/ui/storage.ts`: ett aktivt genomspel med id och revision, ett arkiv med de tolv senaste och utkast till formulär. Allt som ersätter ett genomspel ska gå via `replaceWith()`/`confirmReplace()` i `app.ts` så att det gamla hamnar i arkivet. Sparfiler från publicerade versioner ligger i `tests/fixtures/` och ska fortsätta gå att spela upp; ändra dem aldrig.
 
 ## Arbetssätt
 
 - Kör `npm run check` före varje commit. Alla tester ska gå igenom.
-- Spela igenom ändrade vyer i en headless webbläsare (Playwright) i dator- och mobilformat innan de publiceras.
+- Spela igenom ändrade vyer i en headless webbläsare (Playwright) i dator- och mobilformat innan de publiceras. `npm run e2e` kör webbläsartestet i `e2e/smoke.mjs` (320 och 1280 pixlar); lokalt kan `CHROMIUM_PATH` peka på en befintlig Chromium.
 - Arbeta på en gren och öppna en pull request mot `main`, om inte användaren säger något annat. Användaren har godkänt (2026-12-14) att Claude skapar pull requests och gör ändringar i Supabase-projektet. Användaren har också godkänt (2026-12-14) att Claude slår ihop sina egna pull requests till `main` när alla tester är gröna.
 - Prototypen publiceras också som claude.ai-artefakt med slug `52017eda-99c0-4e4b-9449-4f116b946854`. Bygg den med `SUPABASE_URL="" npm run build`, eftersom den versionen inte kan nå Supabase, och republicera `dist/index.html`. Den riktiga speltestversionen ligger på GitHub Pages.
 

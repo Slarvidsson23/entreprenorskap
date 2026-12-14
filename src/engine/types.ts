@@ -116,12 +116,24 @@ export interface PromiseRecord {
 }
 
 export interface Receivable {
+  id: string; // stabilt över kapitelgränser
   label: string;
   amount: Ore;
   due: number;
   known: number;
   grant?: boolean; // beviljat bidrag, inte en kundfaktura: går inte att sälja
   sold?: { day: number; net: Ore; fee: Ore }; // såld till ett finansbolag
+}
+
+/** Ett lån. Återbetalningen blir en kassapost med `ref` = id när förfallodagen ligger inom kapitlet. */
+export interface Debt {
+  id: string;
+  label: string;
+  amount: Ore;
+  due: number; // ursprunglig förfallodag
+  day: number; // dagen lånet blev känt
+  lender: "hedvig" | "privat" | "almi" | "bank";
+  scheduled?: boolean; // återbetalningen finns redan som kassapost
 }
 
 /** Det som följer med från ett kapitel till nästa. Dagar är räknade i det nya kapitlet. */
@@ -132,7 +144,8 @@ export interface Carry {
   motpartName: string | null;
   events: CashEvent[];
   receivables: Receivable[];
-  debts: { label: string; amount: Ore; due: number; day: number }[];
+  debts: Debt[];
+  people: Record<string, number>; // senaste relationen med varje motpart, efter namn
   flags: string[];
   binds: { text: string; day: number; chapter: number }[];
   proofs: { text: string; day: number; chapter: number }[];
@@ -167,7 +180,8 @@ export interface Outcome {
   privateCash: Ore; // kvar av hushållets buffert
   privateStart: Ore;
   crises: CrisisRecord[];
-  debts: { label: string; amount: Ore; due: number; day: number }[];
+  debts: Debt[];
+  people: Record<string, number>;
   requests: RequestRecord[];
   flags: string[];
   needsWarning: boolean;
@@ -209,5 +223,7 @@ export interface Outlook {
   start: Ore; // kassa dag 14
   lines: { label: string; amount: Ore; day: number; kind: "avtalat" | "fordran" | "lan" | "fast" }[];
   end: Ore;
-  lowest: { day: number; balance: Ore };
+  lowest: { day: number; balance: Ore }; // största finansieringsbehovet om negativt
+  firstGap: { day: number; balance: Ore } | null; // första dag då saldot vid dagens slut är negativt
+  days: { day: number; balance: Ore }[]; // saldo vid dagens slut, dagar med poster
 }
