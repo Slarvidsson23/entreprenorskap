@@ -304,6 +304,8 @@ function reflection(o: Outcome): string {
   if (o.promises.some((p) => p.to !== "Alex" && p.status === "brutet"))
     return `Vilket villkor hade behövt ändras före klockan 16 för att ${t.motpart.name} skulle ha fått veta i tid? Spela om klockan 16 i samma omvärld och pröva ett annat mandat.`;
   if (o.postponed) return "Måndagens förfall fick flyttas. Vem bar kostnaden för det, och vad hade styrelsen behövt veta klockan 14?";
+  if (o.firstUnpaid)
+    return `Kassan räckte inte dag ${o.firstUnpaid.day}. Vilket förfall eller vilken inbetalning byggde planen på, och vem hade kunnat få veta tidigare? Spela om och pröva en större buffert eller ett annat besked.`;
   if (o.medals.length) return `${t.specialist.name} agerade utan dig. Vad i mandatet gjorde det möjligt, och vad hade hänt utan beloppsgränsen?`;
   if (o.counterpartMove === "annan") return `Du avstod. Vad frigjorde det, och vad kostade det? Fanns det ett mindre steg som hade hållit ${t.motpart.name} kvar?`;
   return "Det gick att hålla ihop. Spela om i samma omvärld med ett djärvare eller försiktigare besked och se vad som ändras.";
