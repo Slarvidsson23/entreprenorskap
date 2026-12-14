@@ -1,6 +1,6 @@
 # Entreprenörskapslyftet – stilguide
 
-Version 0.1 · 2026-12-14 · Gäller steg 1 (beslutet före klockan 16). Bygger på rösten i utvecklingsdokumentet.
+Version 0.2 · 2026-12-14 · Gäller steg 1 och 2 (beslutet före klockan 16 och de två följande veckorna). Bygger på rösten i utvecklingsdokumentet.
 
 ## Vem vi skriver för
 
@@ -56,6 +56,12 @@ Varje kort: roll · vad personen vill · vad den fruktar · hur den låter under
 *Digitalt beslutsstöd*
 **Petra Lund, planerare hos kunden** · vill att verktyget fungerar före säsongsskiftet · fruktar att lämna ut data hon inte får lämna ut · ber om saker skriftligt · tillgång till exporten · om dataskyddsfrågan är oklar.
 **Teo Lind, dataingenjör** · vill ha inflytande över arkitekturen och en stabil vecka · fruktar att bygga på data som sedan dras tillbaka · svarar med frågor · kan skriva utkast till PUB-avtal och köra avgränsad analys · om supportansvaret är oklart.
+
+*Vecka 4, fredagens möte*
+**Jonas Wik, regional livsmedelsdistributör** · vill ha ensamrätt för att våga satsa kylbilar · fruktar ojämn kvalitet som drabbar hans kunder · frågar Mikael innan han svarar · betalar emballage och frakt · om ett löfte till en annan kund brutits.
+**Adrian Vale, affärsutvecklare hos en distributör av rehabutrustning** · vill säkra en produkt för sin kanal · fruktar att en konkurrent hinner före · social och detaljstyrd · utvecklingskapital mot exklusiv distribution · om verifieringen missades.
+**Ester Berglund, affärsängel och tidigare laboratoriechef** · vill investera i det som är oberoende visat · fruktar påståenden som går längre än underlaget · säger ”visar” och ”antyder” med olika betoning · kapital mot ägarandel och månadsrapport · utan verifierat resultat.
+**Henrik Ås, inköpschef hos kunden** · vill ha ett försprång mot andra grossister · fruktar att betala för något konkurrenterna också får · har tio minuter · betalt projekt mot exklusivitet · om dataavtalen inte är i ordning.
 
 *Bakgrundsprofiler*
 **Forskare med ett resultat** · har en tjänst och en institution att ta hänsyn till · kontakt: Noor, innovationsrådgivare.

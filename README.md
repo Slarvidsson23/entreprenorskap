@@ -2,7 +2,7 @@
 
 Ett webbaserat textdrama om att bygga ett företag. Spelaren fattar beslut i scener, förutser följderna och jämför sedan med vad som faktiskt hände i kassan, i relationerna och i löftena till andra. Målgrupp: vuxna som funderar på att starta, eller just har startat, ett företag, till exempel forskare med ett resultat som kan kommersialiseras.
 
-**Status:** steg 1, en spelbar torsdag ("Vad gör du före klockan 16?") i tre branscher: digitalt beslutsstöd, livsmedel och medicinteknik.
+**Status:** steg 2. Två spelveckor i tre branscher (digitalt beslutsstöd, livsmedel och medicinteknik): torsdagens beslut före klockan 16, veckan dag för dag med beslut när något går fel, och fredagens möte i vecka 4. Spelet sparas automatiskt och kan exporteras som sparfil.
 
 ## Kom igång
 
@@ -23,6 +23,7 @@ open dist/index.html
 ```
 src/engine/core.ts      pengar i heltalsören, seedad slump, huvudbok, ägartabell
 src/engine/sim.ts       omvärld, kunskapsläge, simulering, poängsättning av förutsägelser
+src/engine/campaign.ts  kampanjen som kommandolista: replay, sparfil, spola tillbaka
 src/engine/content.ts   de tre spårens texter och följder
 src/engine/common.ts    gemensamma texter (styrelse, samtal, förutsägelse)
 src/ui/                 webbgränssnittet (en HTML-mall och app.ts)

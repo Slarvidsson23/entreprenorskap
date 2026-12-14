@@ -12,11 +12,17 @@ Entreprenörskapslyftet är ett webbaserat textdrama på svenska för vuxna som 
 - **Texter följer `docs/stilguide.md`**: andra person, presens, korta meningar, konkreta föremål, berättaren värderar inte, siffror med enhet.
 - **Inga personuppgifter samlas in.** Insamlingen i `src/data/telemetry.ts` är frivillig och anonym; ändra den inte till att samla namn, mejl eller annat som identifierar spelaren.
 
+## Arkitektur
+
+- `src/engine/sim.ts` räknar fram hela utfallet ur spelarens val. `src/engine/campaign.ts` håller spelet som en lista av kommandon; tillståndet återskapas alltid med `replay()`, och listan är sparfilen. Ändra inte betydelsen av ett befintligt kommando utan att höja `SAVE_VERSION`.
+- **Varje kassapost har `known`: dagen grundaren får veta om den.** Poster som beror på hur omvärlden blev ska ha `known` satt till den dagen, annars läcker framtiden i prognosen. Testerna i `tests/campaign.test.ts` kontrollerar att det som syns fram till i dag stämmer och att senare beslut aldrig ändrar det som redan hänt.
+- `say()` sätter dagen för efterföljande `rel()`, `settle()` och `medal()`. Skriv följden innan relationsändringen den förklarar.
+
 ## Arbetssätt
 
 - Kör `npm run check` före varje commit. Alla tester ska gå igenom.
 - Spela igenom ändrade vyer i en headless webbläsare (Playwright) i dator- och mobilformat innan de publiceras.
-- Arbeta på en gren och öppna en pull request mot `main`, om inte användaren säger något annat. Användaren har godkänt (2026-12-14) att Claude skapar pull requests och gör ändringar i Supabase-projektet. Sammanslagning till `main` görs av användaren, eller av Claude när användaren godkänt just den sammanslagningen.
+- Arbeta på en gren och öppna en pull request mot `main`, om inte användaren säger något annat. Användaren har godkänt (2026-12-14) att Claude skapar pull requests och gör ändringar i Supabase-projektet. Användaren har också godkänt (2026-12-14) att Claude slår ihop sina egna pull requests till `main` när alla tester är gröna.
 - Prototypen publiceras också som claude.ai-artefakt med slug `52017eda-99c0-4e4b-9449-4f116b946854`. Bygg den med `SUPABASE_URL="" npm run build`, eftersom den versionen inte kan nå Supabase, och republicera `dist/index.html`. Den riktiga speltestversionen ligger på GitHub Pages.
 
 ## Supabase

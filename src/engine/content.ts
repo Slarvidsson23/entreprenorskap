@@ -1,6 +1,9 @@
 import { kr } from "./core";
-import type { TrackDef, Ctx } from "./track";
-import type { TrackId } from "./types";
+import type { TrackDef, Ctx, DealOption } from "./track";
+import type { TrackId, WeekSummary } from "./types";
+
+// Tidsregler för texterna: dag 0 är torsdag vecka 3. Dag 2, 3, 9, 10 och 16 är helg.
+// Varje kassapost som beror på hur omvärlden blev får `known` satt till den dag grundaren får veta.
 
 // ------------------------------------------------------------------
 // Livsmedel
@@ -67,6 +70,11 @@ const livsmedel: TrackDef = {
     grans: "Ge Samira mandat att ringa Mikael och lova nytt datum, högst 5 000 kr i nya kostnader",
     fritt: "Ge Samira fria händer att lösa det som dyker upp",
   },
+  warning: [
+    "Tisdag 16.40. Samira ringer från provköket.",
+    "– Det nya partiet ligger utanför specifikationen. Omprovet tar tre dagar. Mikael räknar med hundra burkar på fredag.",
+    "Hon väntar på att du ska säga något. Hon har inget mandat att ringa honom själv.",
+  ],
   resolve(c: Ctx) {
     const { world: w, k, offer, mandate } = c;
     if (offer === "A") {
@@ -81,37 +89,43 @@ const livsmedel: TrackDef = {
         c.say(8, "100 burkar levererades på fredagen. Mikael fakturerades 24 000 kr med 30 dagars betalning.", "offer");
         c.receivable("Grossisten, 100 burkar", kr(24000 - adv), 38);
         c.rel("motpart", 2, "Leveransen kom som du lovat.", "offer");
-        p.status = "hållet";
+        c.settle(p, "hållet");
         c.move("hela");
       } else {
-        c.add({ id: "L-A-5-omprov", day: 5, amount: kr(-2000), label: "Omprov på nytt råvaruparti", status: "bokfört", cause: "world" });
+        c.add({ id: "L-A-5-omprov", day: 5, amount: kr(-2000), label: "Omprov på nytt råvaruparti", status: "bokfört", cause: "world", known: 5 });
         c.say(5, "Det nya partiet låg utanför specifikationen. Ett omprov bokades.", "world");
         if (mandate === "grans") {
           c.say(5, "Samira ringde Mikael samma dag och erbjöd 40 burkar tisdag dag 12. Mikael tackade ja.", "mandate");
-          c.say(12, "40 burkar levererades. Mikael fakturerades 9 600 kr.", "mandate");
-          c.receivable("Grossisten, 40 burkar", kr(Math.max(0, 9600 - adv)), 42);
-          if (adv > 9600) c.add({ id: "L-A-12-aterbet", day: 12, amount: kr(-(adv - 9600)), label: "Återbetalning av överskjutande förskott", status: "avtalat", cause: "mandate" });
           c.rel("motpart", -1, "Leveransen blev mindre, men han fick veta i tid.", "mandate");
-          p.status = "omförhandlat";
+          c.settle(p, "omförhandlat");
           c.medal("Tidigt besked");
           c.medal("Mandat som höll");
           c.move("mindre");
+          c.say(12, "40 burkar levererades. Mikael fakturerades 9 600 kr.", "mandate");
+          c.receivable("Grossisten, 40 burkar", kr(Math.max(0, 9600 - adv)), 42);
         } else if (mandate === "fritt") {
-          c.add({ id: "L-A-6-extraparti", day: 6, amount: kr(-6000), label: "Extra råvaruparti, beställt av Samira", status: "bokfört", cause: "mandate" });
+          c.add({ id: "L-A-6-extraparti", day: 6, amount: kr(-6000), label: "Extra råvaruparti, beställt av Samira", status: "bokfört", cause: "mandate", known: 6 });
           c.say(6, "Samira beställde ett extra parti från den gamla odlaren för att rädda hela volymen. Ingen hade satt någon beloppsgräns.", "mandate");
-          c.say(12, "100 burkar levererades tisdag, fyra dagar sent. Mikael fakturerades 24 000 kr.", "mandate");
-          c.receivable("Grossisten, 100 burkar", kr(24000 - adv), 42);
-          c.rel("motpart", -1, "Leveransen var sen men komplett, och han fick veta i tid.", "mandate");
-          p.status = "omförhandlat";
+          c.rel("motpart", -1, "Leveransen blir sen men komplett, och han fick veta i tid.", "mandate");
+          c.settle(p, "omförhandlat");
           c.medal("Tidigt besked");
           c.move("hela");
+          c.say(12, "100 burkar levererades tisdag, fyra dagar sent. Mikael fakturerades 24 000 kr.", "mandate");
+          c.receivable("Grossisten, 100 burkar", kr(24000 - adv), 42);
+        } else if (c.lateCall) {
+          c.say(5, "Du ringde Mikael på tisdagskvällen och erbjöd 40 burkar tisdag dag 12. Han tackade ja och frågade varför han inte hört något tidigare.", "choice:warning");
+          c.rel("motpart", -1, "Han fick veta tre dagar före leveransen, men inte från den som såg felet.", "choice:warning");
+          c.settle(p, "omförhandlat");
+          c.move("mindre");
+          c.say(12, "40 burkar levererades. Mikael fakturerades 9 600 kr.", "choice:warning");
+          c.receivable("Grossisten, 40 burkar", kr(Math.max(0, 9600 - adv)), 42);
         } else {
           c.say(8, "Leveransen uteblev. Mikael fick veta det från sitt eget lager innan du hann ringa.", "mandate");
           c.rel("motpart", -3, "Han hörde om den uteblivna leveransen från någon annan än dig.", "mandate");
           c.rel("specialist", -1, "Samira fick förklara provsvaret för Mikael utan att ha mandat att lova något.", "mandate");
-          p.status = "brutet";
+          c.settle(p, "brutet");
           if (k.advance) {
-            c.add({ id: "L-A-11-aterbet", day: 11, amount: kr(-7000), label: "Förskottet återbetalat till grossisten", status: "avtalat", cause: "offer" });
+            c.add({ id: "L-A-11-aterbet", day: 11, amount: kr(-7000), label: "Förskottet återbetalat till grossisten", status: "avtalat", cause: "offer", known: 8 });
             c.say(11, "Mikael bad att få tillbaka förskottet.", "offer");
           }
           c.say(11, "Mikael vill att din nästa referenskund själv ringer honom innan han lägger en ny order.", "offer");
@@ -126,18 +140,19 @@ const livsmedel: TrackDef = {
         c.say(8, "30 burkar levererades. Mikael fakturerades 7 200 kr med betalning dag 18.", "offer");
         c.rel("motpart", 1, "Du lovade det du kunde hålla.", "offer");
       } else {
-        c.add({ id: "L-B-5-omprov", day: 5, amount: kr(-2000), label: "Omprov på nytt råvaruparti", status: "bokfört", cause: "world" });
+        c.add({ id: "L-B-5-omprov", day: 5, amount: kr(-2000), label: "Omprov på nytt råvaruparti", status: "bokfört", cause: "world", known: 5 });
         if (mandate !== "inget") {
           c.say(5, "Provet underkändes. Samira ringde Mikael samma dag och flyttade leveransen till tisdag dag 12. Han noterade det och gick vidare.", "mandate");
           c.medal("Tidigt besked");
         } else {
-          c.say(8, "Provet underkändes. Du ringde Mikael på fredagen och flyttade leveransen till dag 12.", "mandate");
+          c.say(5, "Provet underkändes. Ett omprov bokades.", "world");
+          c.say(8, "Du ringde Mikael på fredagen och flyttade leveransen till dag 12.", "mandate");
           c.rel("motpart", -1, "Han fick beskedet samma dag som leveransen skulle ha kommit.", "mandate");
         }
         c.say(12, "30 burkar levererades efter omprovet. Mikael fakturerades 7 200 kr.", "offer");
       }
       c.receivable("Grossisten, 30 burkar", kr(7200), w.extOk ? 18 : 22);
-      p.status = "hållet";
+      c.settle(p, "hållet");
       c.move("mindre");
     } else {
       c.say(1, "Tillverkarens produktionspass gick till Åker & Kvarn.", "offer");
@@ -148,6 +163,77 @@ const livsmedel: TrackDef = {
       }
       c.move("annan");
     }
+  },
+  deal: {
+    who: { name: "Jonas Wik", role: "regional livsmedelsdistributör" },
+    title: "Distributören vill ha ensamrätt",
+    intro: (o) => [
+      "Fredag dag 8, klockan 14.00. Jonas Wik driver en distribution med tolv kylbilar i regionen. Han har bokat en halvtimme.",
+      o.promise === "hållet" && o.offer === "A"
+        ? "– Mikael säger att ni levererade det ni lovade. Det är ovanligt i den här branschen."
+        : o.promise === "brutet"
+          ? "– Jag hörde att en leverans till grossisten uteblev förra veckan. Jag vill förstå vad som hände innan vi pratar volym."
+          : "– Jag har ätit er produkt på två restauranger. Jag vill veta om ni klarar volym.",
+      "Han lägger fram ett avtal: distributören betalar emballage och frakt, 15 000 kr, mot att ni lovar minst 300 burkar i månaden och ger honom ensamrätt i regionen i tolv månader.",
+    ],
+    options: (o): DealOption[] => [
+      {
+        id: "a",
+        label: "Teckna avtalet med ensamrätt",
+        detail: o.promise === "brutet" ? "15 000 kr, men först efter ett godkänt omprov som ni betalar (2 000 kr)." : "15 000 kr på måndag dag 11.",
+        binds: "Minst 300 burkar i månaden och regional ensamrätt i tolv månader.",
+        available: true,
+      },
+      {
+        id: "b",
+        label: "Motbud: ingen ensamrätt, 100 burkar i månaden",
+        detail: "6 000 kr i bidrag till frakten om han godtar. Jonas lär fråga Mikael om er först.",
+        binds: "Minst 100 burkar i månaden, ingen ensamrätt.",
+        available: true,
+      },
+      {
+        id: "c",
+        label: "Tacka nej och sälj själv till restaurangerna",
+        detail: "Inga pengar nu. Ni behåller alla kanaler öppna.",
+        binds: "Inget.",
+        available: true,
+      },
+    ],
+    counterAccepted: (o) => o.motpartTrust >= 1 && o.promise !== "brutet",
+    resolve(c, choice, o) {
+      if (choice === "a") {
+        if (o.promise === "brutet") {
+          c.add({ id: "L-D-11-omprov", day: 11, amount: kr(-2000), label: "Omprov inför distributionsavtal", status: "avtalat", cause: "choice:deal" });
+          c.add({ id: "L-D-14-frakt", day: 14, amount: kr(15000), label: "Distributörens bidrag till emballage och frakt", status: "avtalat", cause: "choice:deal" });
+          c.say(13, "Omprovet godkändes. Jonas skrev under på onsdagen.", "choice:deal");
+        } else {
+          c.add({ id: "L-D-11-frakt", day: 11, amount: kr(15000), label: "Distributörens bidrag till emballage och frakt", status: "avtalat", cause: "choice:deal" });
+          c.say(11, "Distributörens 15 000 kr kom in. Första leveransen på 300 burkar ska gå om tre veckor.", "choice:deal");
+        }
+        c.bind("Minst 300 burkar i månaden till distributören");
+        c.bind("Ensamrätt för distributören i regionen i tolv månader");
+        c.say(12, "Samira räknar på produktionen. – Trehundra burkar i månaden är fyra pass. Vi har aldrig kört mer än två.", "choice:deal");
+        c.rel("specialist", -1, "Hon fick höra om volymlöftet efteråt.", "choice:deal");
+      } else if (choice === "b") {
+        if (o.motpartTrust >= 1 && o.promise !== "brutet") {
+          c.say(11, "Jonas ringde Mikael. Han godtog motbudet utan ensamrätt.", "choice:deal");
+          c.add({ id: "L-D-12-frakt", day: 12, amount: kr(6000), label: "Distributörens bidrag till frakt", status: "avtalat", cause: "choice:deal" });
+          c.bind("Minst 100 burkar i månaden till distributören");
+        } else {
+          c.say(11, "Jonas ringde Mikael. Efter samtalet ville han inte gå vidare utan ensamrätt.", "choice:deal");
+        }
+      } else {
+        c.say(11, "Du tackade nej. Jonas sa att dörren står öppen om ni kan visa jämn kvalitet i tre månader.", "choice:deal");
+      }
+      if (o.promise === "hållet" && o.motpartTrust >= 2 && choice !== "a") {
+        c.say(13, "Mikael beställde 60 burkar till. Han fakturerades 14 400 kr med 30 dagars betalning.", "offer");
+        c.receivable("Grossisten, återköp 60 burkar", kr(14400), 43);
+        c.proof("Första återköpet: samma kund beställde igen efter leverans");
+      } else if (o.promise === "hållet" && o.motpartTrust >= 2) {
+        c.say(13, "Mikael frågade om han fortfarande kan köpa direkt av er, nu när distributören har ensamrätt i regionen. Avtalet säger nej.", "choice:deal");
+        c.rel("motpart", -1, "Ensamrätten stängde hans direkta väg till er.", "choice:deal");
+      }
+    },
   },
 };
 
@@ -216,6 +302,11 @@ const medtech: TrackDef = {
     grans: "Ge Amal mandat att ta kontakt med Alma och ändra underlaget, högst 5 000 kr i nya kostnader",
     fritt: "Ge Amal fria händer att säkra testet",
   },
+  warning: [
+    "Tisdag 16.40. Amal står i dörren med en utskrift.",
+    "– Alma skickade partnerns checklista för fredagen. Den anger den nyare versionen. Vår riskanalys räcker inte.",
+    "– Jag kan ta fram den nya till torsdag. Men det är du som har pratat med Alma.",
+  ],
   resolve(c: Ctx) {
     const { world: w, k, offer, mandate } = c;
     if (offer === "A") {
@@ -226,9 +317,9 @@ const medtech: TrackDef = {
         c.add({ id: "M-A-1-avgift", day: 1, amount: kr(-10000), label: "Bokningsavgift verifieringsplats", status: "avtalat", cause: "offer" });
       }
       const p = c.promise("Alma", "komplett underlag till testet dag 8");
-      const fixed = w.extOk || k.truth === false || mandate !== "inget";
+      const fixed = w.extOk || k.truth === false || mandate !== "inget" || c.lateCall;
       if (mandate === "fritt") {
-        c.add({ id: "M-A-4-granskning", day: 4, amount: kr(-4000), label: "Extern granskning, beställd av Amal", status: "bokfört", cause: "mandate" });
+        c.add({ id: "M-A-4-granskning", day: 4, amount: kr(-4000), label: "Extern granskning, beställd av Amal", status: "bokfört", cause: "mandate", known: 4 });
         c.say(4, "Amal beställde en extern granskning av underlaget för säkerhets skull. Ingen hade satt någon beloppsgräns.", "mandate");
       }
       if (w.extOk) {
@@ -236,26 +327,30 @@ const medtech: TrackDef = {
       } else if (fixed) {
         if (k.truth === false) {
           c.say(1, "Du visste vilken version partnern krävde. Fredagen gick åt till att ta fram den med Amal.", "action:kontroll");
-        } else {
+        } else if (mandate !== "inget") {
           c.say(1, "Amal jämförde partnerns krav med er version och såg skillnaden. Hon skickade den nya versionen till Alma samma dag.", "mandate");
           if (mandate === "grans") c.medal("Mandat som höll");
           c.medal("Tidigt besked");
+        } else {
+          c.say(5, "Du ringde Alma på tisdagskvällen och bad om att få lämna den nya versionen på torsdag. Hon flyttade om sitt schema.", "choice:warning");
+          c.rel("motpart", -1, "Hon fick planera om med två dagars varsel.", "choice:warning");
         }
         c.say(8, "Verifieringen genomfördes mot den nya versionen. Utfallet godkändes.", "offer");
       }
       if (w.extOk || fixed) {
-        c.add({ id: "M-A-13-etapp", day: 13, amount: kr(25000), label: "Etappbetalning från industripartnern", status: "avtalat", cause: "offer" });
-        c.say(13, "Godkänd verifiering utlöste etappbetalningen på 25 000 kr.", "offer");
-        c.rel("motpart", 1, "Platsen hon höll åt er användes som planerat.", "offer");
-        p.status = "hållet";
+        c.add({ id: "M-A-13-etapp", day: 13, amount: kr(25000), label: "Etappbetalning från industripartnern", status: "avtalat", cause: "offer", known: 8 });
+        c.rel("motpart", 1, "Platsen hon höll åt er användes.", "offer");
+        c.proof("Verifierad milstolpe: oberoende test godkänt mot i förväg fastställda krav");
+        c.settle(p, c.lateCall && !w.extOk && k.truth !== false && mandate === "inget" ? "omförhandlat" : "hållet");
         c.move("hela");
+        c.say(13, "Godkänd verifiering utlöste etappbetalningen på 25 000 kr.", "offer");
       } else {
         c.say(8, "Dokumentversionen stämde inte med partnerns krav. Platsen förbrukades.", "world");
         c.say(8, "Nästa lediga plats är dag 42. Etappbetalningen flyttas med den.", "world");
         c.rel("motpart", -2, "En plats hon höll åt er kunde inte användas.", "offer");
-        c.rel("specialist", -1, "Amal fick veta felet av Alma, inte av dig.", "mandate");
+        c.rel("specialist", -1, "Amal hade sett felet men fick inte agera.", "mandate");
         c.say(12, "Liv Norén frågar per mejl om milstolpen fortfarande håller före hennes syndikatmöte.", "world");
-        p.status = "brutet";
+        c.settle(p, "brutet");
         c.move("vantar");
       }
     } else if (offer === "B") {
@@ -265,13 +360,75 @@ const medtech: TrackDef = {
       c.say(8, "Delprovet genomfördes och stödjer det avgränsade kravet.", "offer");
       c.rel("motpart", 1, "Ni kom med det ni sa att ni skulle komma med.", "offer");
       c.say(12, "Liv Norén skriver att hennes syndikat vill se hela testet före nästa runda.", "offer");
-      p.status = "hållet";
+      c.settle(p, "hållet");
       c.move("mindre");
     } else {
       c.say(1, "Rörelsepunkt bokade platsen. Daniel Berg tackade Alma samma eftermiddag.", "offer");
       c.say(4, "Nästa lediga plats hos testpartnern är om sex veckor.", "offer");
       c.move("annan");
     }
+  },
+  deal: {
+    who: { name: "Adrian Vale", role: "affärsutvecklare hos en nordisk distributör av rehabutrustning" },
+    title: "Kapital nu, men från vem?",
+    intro: (o) => [
+      "Fredag dag 8, klockan 15.00. Två erbjudanden ligger på bordet efter veckans test.",
+      `Adrian Vale erbjuder utvecklingskapital mot exklusiv distribution i Norden i 24 månader. ${o.move === "vantar" ? "Efter den missade verifieringen sänker han beloppet och vill se ett nytt test först." : "Hans företag säljer redan till regionernas hjälpmedelscentraler."}`,
+      o.move === "hela"
+        ? "Ester Berglund, tidigare laboratoriechef och affärsängel, har läst testprotokollet. Hon erbjuder 150 000 kr för 10 procent av bolaget, med rätt till en månadsrapport."
+        : o.move === "mindre"
+          ? "Ester Berglund, affärsängel, har läst delprovet. Hon kan tänka sig 75 000 kr för 6 procent, men säger att hon vill se hela testet innan hon går in med mer."
+          : "Ester Berglund, affärsängel, vill se ett oberoende verifierat resultat innan hon investerar.",
+      "Amal har frågat vem som äger frågan om produktansvar om Adrian säljer under eget namn.",
+    ],
+    options: (o): DealOption[] => {
+      const ester = o.move === "hela" || o.move === "mindre";
+      return [
+        {
+          id: "a",
+          label: "Ta Adrians utvecklingskapital",
+          detail: o.move === "vantar" ? "30 000 kr nu, resten efter ett nytt godkänt test." : "60 000 kr på måndag dag 11.",
+          binds: "Exklusiv distribution i Norden i 24 månader.",
+          available: true,
+        },
+        {
+          id: "b",
+          label: o.move === "hela" ? "Ta in Ester: 150 000 kr för 10 procent" : "Ta in Ester: 75 000 kr för 6 procent",
+          detail: "Pengarna kommer på likviddagen, torsdag dag 14. Hon får en månadsrapport.",
+          binds: "Ny delägare med rätt till information varje månad.",
+          available: ester,
+          why: ester ? undefined : "Ester vill se ett oberoende verifierat resultat först.",
+        },
+        {
+          id: "c",
+          label: "Tacka nej till båda och sök verifieringsmedel",
+          detail: "Inga pengar nu. Ni behåller ägandet och alla distributionsvägar.",
+          binds: "Inget.",
+          available: true,
+        },
+      ];
+    },
+    counterAccepted: (o) => o.move === "hela" || o.move === "mindre",
+    resolve(c, choice, o) {
+      if (choice === "a") {
+        const amount = o.move === "vantar" ? 30000 : 60000;
+        c.add({ id: "M-D-11-adrian", day: 11, amount: kr(amount), label: "Utvecklingskapital från distributören", status: "avtalat", cause: "choice:deal" });
+        c.say(11, `Adrians ${amount === 60000 ? "60 000" : "30 000"} kr kom in på måndagen.`, "choice:deal");
+        c.bind("Exklusiv distribution i Norden för Adrians företag i 24 månader");
+        c.say(12, "Daniel Berg på Rörelsepunkt hör av sig. De söker en partner för privatkliniker i Danmark. Avtalet med Adrian gäller hela Norden.", "choice:deal");
+        c.rel("specialist", -1, "Frågan om produktansvar lämnades öppen i avtalet.", "choice:deal");
+      } else if (choice === "b" && (o.move === "hela" || o.move === "mindre")) {
+        const full = o.move === "hela";
+        c.add({ id: "M-D-14-ester", day: 14, amount: kr(full ? 150000 : 75000), label: "Nyemission till Ester Berglund", status: "avtalat", cause: "choice:deal" });
+        c.dilute("Ester Berglund", full ? 100_000 : 60_000);
+        c.say(14, `Emissionen registrerades. Ester äger ${full ? "10" : "6"} procent av bolaget. Första månadsrapporten ska lämnas om fyra veckor.`, "choice:deal");
+        c.bind("Månadsrapport till Ester Berglund");
+        c.say(12, "Ester ringer Amal och frågar hur riskanalysen uppdateras. Amal frågar dig efteråt vad hon får berätta.", "choice:deal");
+      } else {
+        c.say(11, "Du tackade nej till båda. Adrian sa att han hör av sig om ett kvartal.", "choice:deal");
+        if (c.profile === "forskare") c.say(12, "Noor skickar ansökningsmallen för nästa omgång verifieringsmedel. Beslut tas om sex veckor.", "choice:deal");
+      }
+    },
   },
 };
 
@@ -340,22 +497,27 @@ const digital: TrackDef = {
     grans: "Ge Teo mandat att kontakta kundens dataskyddsombud och ändra startplanen, högst 5 000 kr i nya kostnader",
     fritt: "Ge Teo fria händer att få igång integrationen",
   },
+  warning: [
+    "Tisdag 16.40. Teo skriver i chatten.",
+    "”Integratören har suttit still sedan i går. Kundens dataskyddsombud vill ha ett PUB-avtal innan något lämnas ut. Petra vet inte om det än.”",
+    "”Jag kan skriva ett utkast i kväll. Men jag kan inte prata med kunden om avtal. Det har du sagt.”",
+  ],
   resolve(c: Ctx) {
     const { world: w, k, offer, mandate } = c;
     if (offer === "A") {
       c.add({ id: "D-A-4-integrator", day: 4, amount: kr(-12000), label: "Integratören, första veckan", status: "avtalat", cause: "offer" });
       const p = c.promise("Petra", "start måndag dag 4");
       if (mandate === "fritt") {
-        c.add({ id: "D-A-5-extra", day: 5, amount: kr(-6000), label: "Extra integratörsdagar, beställda av Teo", status: "bokfört", cause: "mandate" });
+        c.add({ id: "D-A-5-extra", day: 5, amount: kr(-6000), label: "Extra integratörsdagar, beställda av Teo", status: "bokfört", cause: "mandate", known: 5 });
         c.say(5, "Teo beställde extra integratörsdagar för att hinna ikapp. Ingen hade satt någon beloppsgräns.", "mandate");
       }
       if (w.extOk) {
         c.say(4, "Dataåtkomsten godkändes. Integrationen startade på måndagen.", "offer");
-        if (k.advance) c.add({ id: "D-A-7-forstudie2", day: 7, amount: kr(12000), label: "Förstudien, andra delen", status: "avtalat", cause: "action:motpart" });
+        c.settle(p, "hållet");
+        if (k.advance) c.add({ id: "D-A-7-forstudie2", day: 7, amount: kr(12000), label: "Förstudien, andra delen", status: "avtalat", cause: "action:motpart", known: 4 });
         c.say(12, "Demon på riktiga data visade färre felbeställningar än kundens nuvarande prognos.", "offer");
-        c.add({ id: "D-A-14-licens", day: 14, amount: kr(15000), label: "Pilotlicens, första månaden", status: "avtalat", cause: "offer" });
+        c.add({ id: "D-A-14-licens", day: 14, amount: kr(15000), label: "Pilotlicens, första månaden", status: "avtalat", cause: "offer", known: 12 });
         c.rel("motpart", 2, "Hon kunde visa sin chef ett resultat på riktiga data.", "offer");
-        p.status = "hållet";
         c.move("hela");
       } else if (mandate !== "inget" || k.truth === false) {
         if (k.truth === false) {
@@ -366,17 +528,25 @@ const digital: TrackDef = {
           c.medal("Tidigt besked");
         }
         c.say(7, "Avtalet undertecknades. Integrationen startade på torsdagen, tre dagar sent.", "offer");
-        if (k.advance) c.add({ id: "D-A-8-forstudie2", day: 8, amount: kr(12000), label: "Förstudien, andra delen", status: "avtalat", cause: "action:motpart" });
+        if (k.advance) c.add({ id: "D-A-8-forstudie2", day: 8, amount: kr(12000), label: "Förstudien, andra delen", status: "avtalat", cause: "action:motpart", known: 7 });
         c.receivable("Pilotlicens, första månaden", kr(15000), 19);
         c.rel("motpart", 0, "Hon fick veta varför det dröjde innan hennes chef frågade.", "mandate");
-        p.status = "omförhandlat";
+        c.settle(p, "omförhandlat");
+        c.move("hela");
+      } else if (c.lateCall) {
+        c.say(5, "Du ringde Petra på tisdagskvällen. Hon bad dataskyddsombudet om ett snabbt besked. Teo skrev utkastet samma kväll.", "choice:warning");
+        c.say(8, "Avtalet undertecknades. Integrationen startade på fredagen, fyra dagar sent.", "choice:warning");
+        if (k.advance) c.add({ id: "D-A-11-forstudie2", day: 11, amount: kr(12000), label: "Förstudien, andra delen", status: "avtalat", cause: "action:motpart", known: 8 });
+        c.receivable("Pilotlicens, första månaden", kr(15000), 22);
+        c.rel("motpart", -1, "Hon fick frågan från sin chef samma dag som du ringde.", "choice:warning");
+        c.settle(p, "omförhandlat");
         c.move("hela");
       } else {
         c.say(5, "Integratören stod still. Kundens dataskyddsombud krävde ett PUB-avtal och en konsekvensbedömning innan något fick lämnas ut.", "world");
         c.say(6, "Petras chef frågade henne varför en konsult väntade på data hon inte fått lämna ut.", "offer");
         c.rel("motpart", -2, "Hon fick frågan från sin chef innan hon hört något från er.", "offer");
         c.rel("specialist", -1, "Teo hade frågat vem som sagt ja. Ingen svarade.", "mandate");
-        p.status = "brutet";
+        c.settle(p, "brutet");
         c.move("vantar");
       }
     } else if (offer === "B") {
@@ -384,9 +554,9 @@ const digital: TrackDef = {
       const p = c.promise("Petra", "avgränsad analys dag 8");
       c.say(4, "Integratören tog ett uppdrag hos Siktlinje.", "offer");
       c.say(8, "Den avgränsade analysen visade var kundens prognos slår fel vid kampanjer.", "offer");
-      c.add({ id: "D-B-14-analys", day: 14, amount: kr(6000), label: "Betalning för avgränsad analys", status: "avtalat", cause: "offer" });
+      c.add({ id: "D-B-14-analys", day: 14, amount: kr(6000), label: "Betalning för avgränsad analys", status: "avtalat", cause: "offer", known: 8 });
       c.rel("motpart", 1, "Hon kunde visa något för sin chef utan att lämna ut personuppgifter.", "offer");
-      p.status = "hållet";
+      c.settle(p, "hållet");
       c.move("mindre");
     } else {
       c.say(1, "Siktlinje bokade integratörens två veckor.", "offer");
@@ -394,7 +564,77 @@ const digital: TrackDef = {
       c.move("annan");
     }
   },
+  deal: {
+    who: { name: "Henrik Ås", role: "inköpschef hos kunden" },
+    title: "Kunden vill ha funktionen för sig själv",
+    intro: (o) => [
+      "Fredag dag 8, klockan 13.00. Petra har bokat in dig hos sin chef, Henrik Ås. Han har tio minuter.",
+      o.move === "vantar"
+        ? "– Vi har haft en konsult som väntat på data i en vecka. Jag vill ha ordning på avtalen innan vi pratar om mer."
+        : "– Petra säger att prognosen slår vår egen vid kampanjer. Jag vill att den bara finns hos oss.",
+      `Han erbjuder ett betalt integrationsprojekt på ${o.move === "vantar" ? "20 000" : "40 000"} kr, mot att funktionen för kampanjprognoser blir exklusiv för dem i 18 månader${o.move === "vantar" ? ", och först när PUB-avtalet är undertecknat" : ""}.`,
+      "Siktlinje bygger något liknande. Två andra grossister har frågat er om samma funktion.",
+    ],
+    options: (o): DealOption[] => {
+      const full = o.move !== "vantar";
+      return [
+        {
+          id: "a",
+          label: "Acceptera projektet med exklusivitet",
+          detail: full ? "20 000 kr på måndag dag 11 och 20 000 kr efter godkänd leverans." : "10 000 kr på måndag dag 11 och 10 000 kr efter godkänd leverans.",
+          binds: "Kampanjprognosen exklusiv för kunden i 18 månader.",
+          available: true,
+        },
+        {
+          id: "b",
+          label: "Motbud: betalt specialarbete, ni behåller produkträttigheterna",
+          detail: "25 000 kr om han godtar: hälften på måndag, hälften efter leverans. Henrik lär fråga Petra först.",
+          binds: "Specialarbete åt kunden. Funktionen får säljas till andra.",
+          available: true,
+        },
+        {
+          id: "c",
+          label: "Tacka nej och sälj funktionen till fler",
+          detail: "Inga pengar nu. Petra har lagt sitt namn på förslaget.",
+          binds: "Inget.",
+          available: true,
+        },
+      ];
+    },
+    counterAccepted: (o) => o.motpartTrust >= 1 && o.move !== "vantar",
+    resolve(c, choice, o) {
+      const full = o.move !== "vantar";
+      if (choice === "a") {
+        const half = full ? 20000 : 10000;
+        c.add({ id: "D-D-11-projekt", day: 11, amount: kr(half), label: "Integrationsprojekt, första delen", status: "avtalat", cause: "choice:deal" });
+        c.receivable("Integrationsprojekt, andra delen", kr(half), 30);
+        c.bind("Kampanjprognosen exklusiv för kunden i 18 månader");
+        c.say(11, `Kundens ${full ? "20 000" : "10 000"} kr kom in.`, "choice:deal");
+        c.say(13, "Vera Holm på Siktlinje frågar om ni kan leverera kampanjprognosen till en annan grossist via dem. Avtalet hindrar det.", "choice:deal");
+        c.rel("specialist", -1, "Teo fick veta att det han byggt inte får säljas till fler.", "choice:deal");
+      } else if (choice === "b") {
+        if (o.motpartTrust >= 1 && o.move !== "vantar") {
+          c.say(11, "Henrik frågade Petra. Han godtog motbudet: specialarbete, och ni behåller rättigheterna.", "choice:deal");
+          c.add({ id: "D-D-11-special", day: 11, amount: kr(12500), label: "Specialarbete, första delen", status: "avtalat", cause: "choice:deal" });
+          c.receivable("Specialarbete, andra delen", kr(12500), 30);
+          c.rel("specialist", 1, "Teo får bygga något som går att sälja igen.", "choice:deal");
+        } else {
+          c.say(11, "Henrik frågade Petra. Han ville inte betala för något som konkurrenterna också kan köpa.", "choice:deal");
+        }
+      } else {
+        c.say(11, "Du tackade nej. Henrik sa att han förstår, men att budgeten nu går till Siktlinje.", "choice:deal");
+        c.rel("motpart", -1, "Hon hade lagt sitt namn på förslaget.", "choice:deal");
+      }
+      if (o.move === "hela" && choice !== "a") {
+        c.say(13, "En av de två andra grossisterna bokar en demo av kampanjprognosen.", "choice:deal");
+      }
+    },
+  },
 };
 
 export const TRACKS: Record<TrackId, TrackDef> = { livsmedel, medtech, digital };
 export const TRACK_ORDER: TrackId[] = ["digital", "livsmedel", "medtech"];
+
+export function weekSummaryText(o: WeekSummary): string {
+  return `${o.offer}/${o.move}/${o.promise ?? "–"}/${o.motpartTrust}`;
+}
