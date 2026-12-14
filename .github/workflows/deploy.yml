@@ -1,5 +1,5 @@
 name: Publicera på GitHub Pages
-# Körs bara när repovariabeln PAGES_ENABLED är "true" och Pages använder källan "GitHub Actions".
+# Kräver att Pages är inställt på källan "GitHub Actions" (Settings → Pages).
 on:
   push:
     branches: [main]
@@ -11,7 +11,6 @@ permissions:
 concurrency: { group: pages, cancel-in-progress: true }
 jobs:
   deploy:
-    if: vars.PAGES_ENABLED == 'true'
     runs-on: ubuntu-latest
     environment: { name: github-pages, url: "${{ steps.deploy.outputs.page_url }}" }
     steps:
@@ -21,9 +20,6 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build
-        env:
-          SUPABASE_URL: ${{ vars.SUPABASE_URL }}
-          SUPABASE_ANON_KEY: ${{ vars.SUPABASE_ANON_KEY }}
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with: { path: dist }
