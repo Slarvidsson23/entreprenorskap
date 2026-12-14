@@ -1,12 +1,28 @@
-import { dilute as diluteTable, firstUnpaid, formatKr, kr, lowestBalance, PPM, projectBalance, rng, type CashEvent, type Ore } from "./core";
-import { TRACKS } from "./content";
-import type { Ctx } from "./track";
+import {
+  dilute as diluteTable,
+  feeOf,
+  firstUnpaid,
+  formatKr,
+  interest,
+  kr,
+  lowestBalance,
+  PPM,
+  projectBalance,
+  rng,
+  roundUpKr,
+  type CashEvent,
+  type Ore,
+} from "./core";
+import { AWAY, COMMON_REQUESTS, TRACKS } from "./content";
+import type { Ctx, RequestDef } from "./track";
 import type {
   ActionId,
   Choices,
   CounterpartMove,
+  CrisisChoice,
+  CrisisOption,
+  CrisisRecord,
   Knowledge,
-  MondayChoice,
   Outcome,
   PersonKey,
   PreBoard,
@@ -16,13 +32,23 @@ import type {
   PromiseRecord,
   Receivable,
   Relation,
+  RequestRecord,
   TrackId,
   WeekSummary,
   World,
 } from "./types";
 
-export const START_CASH: Ore = kr(11000);
-export const PRIVATE_CASH: Ore = kr(25000);
+// ---------- Parametrar som gäller alla spår (se docs/ekonomiskt-underlag.md) ----------
+export const PRIVATE_CASH: Ore = kr(40000); // hushållets buffert på sparkontot
+export const LATE_FEE: Ore = kr(450); // förseningsersättning mellan näringsidkare
+export const REMINDER_FEE: Ore = kr(60); // påminnelseavgift enligt inkassolagen
+export const LATE_RATE_PPM = 100_000; // dröjsmålsränta: referensränta 2 % + 8 procentenheter
+export const FACTOR_FEE_PPM = 30_000; // fakturaköp: 3 % av fakturabeloppet för ett nytt bolag
+export const OWNER_LOAN_MIN: Ore = kr(20000);
+export const OWNER_LOAN_MAX: Ore = kr(60000);
+export const POSTPONE_DAYS = 7;
+export const LOAN_DUE = 46; // ägarlån återbetalas måndag dag 46
+export const GRANT = kr(50000); // verifieringsmedel, första steget
 export const HORIZON = 14;
 export const BLOCKS = 3;
 export const DEAL_DAY = 8;
@@ -40,6 +66,10 @@ export function dayLabel(day: number): string {
 export function isWeekend(day: number): boolean {
   const d = ((day % 7) + 7) % 7;
   return d === 2 || d === 3;
+}
+
+export function startCash(track: TrackId): Ore {
+  return kr(TRACKS[track].econ.start);
 }
 
 /** Omvärlden bestäms av spår och frö. Samma frö ger alltid samma omvärld. */
@@ -90,19 +120,114 @@ export function needsWarning(track: TrackId, world: World, k: Knowledge, c: Pick
   return c.offer === "A" && !world.extOk && c.mandate === "inget" && (track === "livsmedel" || k.truth !== false);
 }
 
-const roundUp = (ore: Ore, step: number) => Math.ceil(ore / kr(step)) * kr(step);
-
-/** Belopp för måndagens alternativ, givet glappet. */
-export function mondayAmounts(gap: Ore): { flytta: boolean; hedvig: Ore; privat: Ore | null } {
-  const hedvig = Math.min(kr(30000), Math.max(kr(20000), roundUp(gap, 5000)));
-  const privat = roundUp(gap, 1000);
-  // Att flytta förfallet (20 000 kr) mot avgift (1 500 kr) löser bara glapp upp till 18 500 kr.
-  return { flytta: gap <= kr(18500), hedvig, privat: privat <= kr(20000) ? privat : null };
+/** Alla förfrågningar i ett spår, i den ordning de visas. */
+export function requestsFor(track: TrackId): RequestDef[] {
+  return [...COMMON_REQUESTS, ...TRACKS[track].requests].sort((a, b) => a.day - b.day || (a.id < b.id ? -1 : 1));
 }
+
+export function hedvigAway(day: number): boolean {
+  return AWAY.some((a) => a.who === "hedvig" && a.days.includes(day));
+}
+
+const isPostponed = (e: CashEvent) => e.id.includes("-flytt");
+
+/** Mottagaren av en betalning, för texterna i kassakrisen. */
+function payeeOf(track: TrackId, e: CashEvent): string {
+  const t = TRACKS[track];
+  if (e.id.startsWith("base-4")) return t.econ.monday.payee;
+  if (e.id.startsWith("base-7")) return "leverantörerna";
+  return "mottagaren";
+}
+
+const isSalary = (track: TrackId, e: CashEvent) => e.id.startsWith("base-4") && !!TRACKS[track].econ.monday.salary;
+
+interface CrisisState {
+  track: TrackId;
+  day: number;
+  gap: Ore;
+  outflows: CashEvent[];
+  receivables: Receivable[];
+  privateCash: Ore;
+}
+
+/** Alternativen när kassan inte räcker en dag. Bara det grundaren vet den dagen påverkar dem. */
+export function crisisOptions(s: CrisisState): CrisisOption[] {
+  const sum = s.outflows.reduce((a, e) => a - e.amount, 0);
+  const b2b = s.outflows.filter((e) => !isSalary(s.track, e)).length;
+  const salary = s.outflows.some((e) => isSalary(s.track, e));
+  const already = s.outflows.some(isPostponed);
+  const rate = Math.ceil(interest(sum, LATE_RATE_PPM, POSTPONE_DAYS) / 100) * 100; // hela kronor
+  const due = s.day + POSTPONE_DAYS;
+
+  const loan = Math.min(OWNER_LOAN_MAX, Math.max(OWNER_LOAN_MIN, roundUpKr(s.gap, 10000)));
+  const away = hedvigAway(s.day);
+  const priv = roundUpKr(s.gap, 5000);
+
+  const candidates = s.receivables
+    .filter((r) => !r.grant && !r.sold && r.known <= s.day && r.due > s.day)
+    .map((r) => ({ r, fee: feeOf(r.amount, FACTOR_FEE_PPM) }))
+    .filter((x) => x.r.amount - x.fee >= s.gap)
+    .sort((a, b) => a.r.amount - b.r.amount);
+  const fact = candidates[0];
+
+  return [
+    {
+      id: "anstand",
+      available: !already,
+      amount: sum,
+      cost: b2b * LATE_FEE + rate,
+      why: already ? "Betalningen har redan skjutits upp en gång. Mottagaren går inte med på en till." : undefined,
+      detail: salary
+        ? `Lönerna betalas ${dayLabel(due)} i stället. Teo måste gå med på det.`
+        : `Betalningen flyttas till ${dayLabel(due)}. Förseningsersättning ${formatKr(LATE_FEE)} per mottagare och dröjsmålsränta 10 procent.`,
+    },
+    {
+      id: "hedvig",
+      available: !away && s.gap <= OWNER_LOAN_MAX,
+      amount: loan,
+      cost: 0,
+      why: away ? "Hedvig sitter i ett annat bolags styrelse i dag och svarar inte." : s.gap > OWNER_LOAN_MAX ? `Glappet är större än de ${formatKr(OWNER_LOAN_MAX)} Hedvig kan låna ut.` : undefined,
+      detail: `Räntefritt ägarlån på ${formatKr(loan)}. Återbetalas ${dayLabel(LOAN_DUE)}. Beslutet förs in i protokollet i efterhand.`,
+    },
+    {
+      id: "privat",
+      available: priv <= s.privateCash,
+      amount: priv,
+      cost: 0,
+      why: priv > s.privateCash ? `Det finns ${formatKr(s.privateCash)} kvar på sparkontot.` : undefined,
+      detail: priv <= s.privateCash
+        ? `${formatKr(priv)} från ert gemensamma sparkonto, som lån till bolaget. Kvar på kontot: ${formatKr(s.privateCash - priv)}.`
+        : `${formatKr(priv)} skulle behövas från ert gemensamma sparkonto.`,
+    },
+    {
+      id: "faktura",
+      available: !!fact,
+      amount: fact ? fact.r.amount - fact.fee : 0,
+      cost: fact ? fact.fee : 0,
+      why: fact ? undefined : "Ingen skickad faktura är stor nog att sälja.",
+      detail: fact
+        ? `Sälj fakturan ”${fact.r.label}” på ${formatKr(fact.r.amount)} till ett finansbolag. Ni får ${formatKr(fact.r.amount - fact.fee)} i dag. Avgift 3 procent.`
+        : "Sälj en skickad faktura till ett finansbolag mot 3 procent i avgift.",
+    },
+    {
+      id: "paminnelse",
+      available: true,
+      amount: sum,
+      cost: b2b * (LATE_FEE + REMINDER_FEE) + rate,
+      detail: salary
+        ? "Lönerna betalas inte i dag. Ingen frågar Teo först."
+        : `Betalningen går inte i väg. ${capital(payeeOf(s.track, s.outflows[0]))} skickar en påminnelse med avgift och ränta.`,
+    },
+  ];
+}
+
+const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 export function simulate(track: TrackId, profile: ProfileId, choices: Choices, seed: number): Outcome {
   validateChoices(choices, profile);
   const def = TRACKS[track];
+  const E = def.econ;
+  const START = startCash(track);
   const world = makeWorld(track, seed);
   const k = knowledgeFrom(world, choices.preBoard, choices.actions);
 
@@ -114,6 +239,10 @@ export function simulate(track: TrackId, profile: ProfileId, choices: Choices, s
   const medalDays: Record<string, number> = {};
   const binds: Outcome["binds"] = [];
   const proofs: Outcome["proofs"] = [];
+  const debts: Outcome["debts"] = [];
+  const crises: CrisisRecord[] = [];
+  const requests: RequestRecord[] = [];
+  const flags = new Set<string>();
   let captable: Record<string, number> = { Grundarna: PPM };
   let privateCash = PRIVATE_CASH;
   const relations: Record<PersonKey, Relation> = {
@@ -130,6 +259,7 @@ export function simulate(track: TrackId, profile: ProfileId, choices: Choices, s
     decisionDay = d;
   };
   const warn = needsWarning(track, world, k, choices);
+  const relAt = (p: PersonKey, day: number) => relations[p].start + relations[p].changes.filter((c) => c.day <= day).reduce((a, c) => a + c.delta, 0);
 
   const ctx: Ctx = {
     world,
@@ -147,7 +277,7 @@ export function simulate(track: TrackId, profile: ProfileId, choices: Choices, s
       relations[p].end += delta;
       relations[p].changes.push({ day: lastDay, delta, reason, cause });
     },
-    relNow: (p) => relations[p].end,
+    relNow: (p) => relAt(p, lastDay),
     promise: (to, text) => {
       const pr: PromiseRecord = { to, text, status: "öppet" };
       promises.push(pr);
@@ -158,6 +288,7 @@ export function simulate(track: TrackId, profile: ProfileId, choices: Choices, s
       p.settledDay = lastDay;
     },
     receivable: (label, amount, due) => receivables.push({ label, amount, due, known: Math.max(lastDay, decisionDay) }),
+    debt: (label, amount, due) => debts.push({ label, amount, due, day: Math.max(lastDay, decisionDay) }),
     medal: (m) => {
       if (!medals.includes(m)) {
         medals.push(m);
@@ -170,22 +301,24 @@ export function simulate(track: TrackId, profile: ProfileId, choices: Choices, s
       captable = diluteTable(captable, owner, postPpm);
     },
     move: (m) => (move = m),
+    flag: (name) => flags.add(name),
+    hasFlag: (name) => flags.has(name),
   };
 
-  // Grundflöden som alla spår delar.
-  events.push({ id: "base-4-mandag", day: 4, amount: kr(-20000), label: def.base.mondayLabel, status: "avtalat", known: 0 });
-  events.push({ id: "base-7-lopande", day: 7, amount: kr(-3000), label: def.base.runningLabel, status: "avtalat", known: 0 });
+  // Grundflöden. Beloppen ligger i spårets ekonomitabell.
+  events.push({ id: "base-4-mandag", day: 4, amount: kr(-E.monday.amount), label: E.monday.label, status: "avtalat", known: 0 });
+  events.push({ id: "base-7-lopande", day: 7, amount: kr(-E.running.amount), label: E.running.label, status: "avtalat", known: 0 });
   if (world.paymentLate) {
-    events.push({ id: "base-15-inflode", day: 15, amount: kr(18000), label: `${def.base.inflowLabel} (försenad)`, status: "osäkert", cause: "world", known: 11, expectedDay: 11 });
-    ctx.say(11, `${def.base.inflowLabel} kom inte i dag som planerat. ${def.base.payer} lovar att betala fredag dag 15.`, "world");
+    events.push({ id: "base-15-inflode", day: 15, amount: kr(E.inflow.amount), label: `${E.inflow.label} (försenad)`, status: "osäkert", cause: "world", known: 11, expectedDay: 11 });
+    ctx.say(11, `${E.inflow.label} kom inte i dag som planerat. ${E.inflow.payer} lovar att betala fredag dag 15.`, "world");
   } else {
-    events.push({ id: "base-11-inflode", day: 11, amount: kr(18000), label: def.base.inflowLabel, status: "planerat", known: 0 });
+    events.push({ id: "base-11-inflode", day: 11, amount: kr(E.inflow.amount), label: E.inflow.label, status: "planerat", known: 0 });
   }
 
   // Samtal och kontroller före klockan 16.
   at(0);
-  if (choices.actions.includes("kontroll") && def.kontroll.cost > 0) {
-    ctx.add({ id: "act-0-kontroll", day: 0, amount: -def.kontroll.cost, label: def.kontroll.label.replace(/^Beställ e/, "E"), status: "bokfört", cause: "action:kontroll" });
+  if (choices.actions.includes("kontroll") && E.kontroll > 0) {
+    ctx.add({ id: "act-0-kontroll", day: 0, amount: kr(-E.kontroll), label: def.kontroll.label.replace(/^Beställ e/, "E").replace(/ \(.*\)$/, ""), status: "bokfört", cause: "action:kontroll" });
   }
   if (k.reference) ctx.rel("motpart", 1, "En tidigare kollega gick i god för dig.", "action:kollega");
   if (k.deepTalk) ctx.rel("specialist", 1, `Du tog dig tid att gå igenom underlaget med ${def.specialist.name}.`, "action:genomgang");
@@ -193,14 +326,14 @@ export function simulate(track: TrackId, profile: ProfileId, choices: Choices, s
   // Styrelsen.
   if (choices.board === "tidig") {
     const day = k.prognos ? 1 : 4;
-    ctx.add({ id: `board-${day}-agarlan`, day, amount: kr(20000), label: "Ägarlån enligt bryggmandat", status: "avtalat", cause: "board" });
-    ctx.add({ id: "board-14-aterbet", day: 14, amount: kr(-20500), label: "Återbetalning av ägarlån inklusive avgift", status: "avtalat", cause: "board" });
+    ctx.add({ id: `board-${day}-agarlan`, day, amount: kr(E.bridge), label: "Ägarlån enligt bryggmandat", status: "avtalat", cause: "board" });
     if (k.prognos) {
-      ctx.say(1, "Ägarlånet på 20 000 kr kom in på fredagen, enligt styrelsens beslut.", "board");
+      ctx.say(1, `Ägarlånet på ${formatKr(kr(E.bridge))} kom in på fredagen, enligt styrelsens beslut.`, "board");
       ctx.rel("hedvig", 1, "Du kom med en exakt siffra och ett konkret förslag.", "board");
     } else {
       ctx.say(4, "Ägarlånet kom in på måndagsmorgonen, efter att du mejlat siffrorna på torsdagskvällen.", "board");
     }
+    ctx.debt("Ägarlån från Hedvig, bryggmandat", kr(E.bridge), LOAN_DUE);
   }
 
   // Mandatet till specialisten.
@@ -214,62 +347,11 @@ export function simulate(track: TrackId, profile: ProfileId, choices: Choices, s
   at(0);
   def.resolve(ctx);
 
-  // Verifieringsmedel via innovationskontoret.
+  // Verifieringsmedel via innovationskontoret: beslut efter två veckor, utbetalning mot redovisade kostnader.
   at(0);
   if (k.noor && choices.offer !== "C") {
-    ctx.add({ id: "noor-13-verifiering", day: 13, amount: kr(5000), label: "Verifieringsmedel för avgränsat test", status: "planerat", cause: "action:noor" });
-    ctx.say(13, "Innovationskontoret beviljade 5 000 kr i verifieringsmedel för testet. Ansökan tog en kväll.", "action:noor");
-  }
-
-  // Måndagens förfall.
-  at(4);
-  let postponed = false;
-  const monday4 = projectBalance(START_CASH, events, 4)[4].balance;
-  const mondayGap = monday4 < 0 ? -monday4 : null;
-  if (mondayGap !== null) {
-    const amounts = mondayAmounts(mondayGap);
-    let choice: MondayChoice = choices.monday ?? "flytta";
-    if (choice === "privat" && amounts.privat === null) choice = "flytta";
-    if (choice === "hedvig") {
-      events.push({ id: "monday-4-agarlan", day: 4, amount: amounts.hedvig, label: "Ägarlån beviljat per telefon", status: "avtalat", cause: "choice:monday", known: 4 });
-      events.push({ id: "monday-14-aterbet", day: 14, amount: -(amounts.hedvig + kr(500)), label: "Återbetalning av ägarlån inklusive avgift", status: "avtalat", cause: "choice:monday", known: 4 });
-      ctx.say(4, `Du ringde Hedvig klockan 7.40. Hon beviljade ett ägarlån på ${formatKr(amounts.hedvig)} och förde in det i protokollet i efterhand.`, "choice:monday");
-      if (choices.board === "optimistisk") {
-        ctx.rel("hedvig", -1, "På torsdagen sa du att planen höll. På måndagen behövdes ett lån.", "choice:monday");
-        ctx.say(4, "Hedvig begär en kassarapport varje fredag fram till nästa möte.", "choice:monday");
-      } else if (choices.board === "vanta") {
-        ctx.rel("hedvig", 0, "Siffrorna kom sent, men du ringde innan förfallet.", "choice:monday");
-      }
-    } else if (choice === "privat") {
-      const amount = amounts.privat!;
-      events.push({ id: "monday-4-privat", day: 4, amount, label: "Lån från grundaren, privat sparande", status: "bokfört", cause: "choice:monday", known: 4 });
-      privateCash -= amount;
-      ctx.say(4, `Du förde över ${formatKr(amount)} från ert gemensamma sparkonto till bolaget innan banken öppnade.`, "choice:monday");
-      ctx.rel("alex", -1, "Hushållets buffert användes utan att ni pratat om det.", "choice:monday");
-      if (choices.board !== "tidig") ctx.say(5, "Hedvig frågar varför ett lån från dig står i bokföringen utan styrelsebeslut.", "choice:monday");
-    } else {
-      postponed = true;
-      const idx = events.findIndex((e) => e.id === "base-4-mandag");
-      events[idx] = { ...events[idx], id: "base-12-mandag", day: 12, label: `${def.base.mondayLabel} (flyttad)`, cause: "board", known: 4 };
-      events.push({ id: "post-4-avgift", day: 4, amount: kr(-1500), label: "Dröjsmålsavgift för flyttat förfall", status: "bokfört", cause: "board", known: 4 });
-      const cause = choices.monday ? "choice:monday" : "board";
-      if (track === "digital") {
-        ctx.say(4, "Kassan räckte inte till Teos lön. Han gick med på att få den tisdag dag 12. Bolaget betalar 1 500 kr i ersättning för förseningen.", cause);
-        ctx.rel("specialist", -2, "Hans lön kom åtta dagar sent.", cause);
-      } else {
-        ctx.say(4, `Kassan räckte inte till måndagens ${def.base.mondayLabel.charAt(0).toLowerCase() + def.base.mondayLabel.slice(1)}. Mottagaren flyttade förfallet till tisdag dag 12 mot 1 500 kr i dröjsmålsavgift och ett krav på förskottsbetalning nästa gång.`, cause);
-      }
-      if (choices.board === "optimistisk") {
-        ctx.rel("hedvig", -2, "Hon fick veta om kassaglappet först när förfallet redan hade flyttats.", "board");
-        ctx.say(5, "Hedvig begär en kassarapport varje fredag fram till nästa möte.", "board");
-      } else if (choices.board === "vanta") {
-        ctx.rel("hedvig", -1, "Siffrorna du lovade till fredag kom efter att förfallet flyttats.", "board");
-      }
-    }
-  }
-  at(8);
-  if (choices.board === "optimistisk" && promises.some((p) => p.status === "brutet")) {
-    ctx.rel("hedvig", -1, "Hon hörde om förseningen från någon annan än dig.", "board");
+    ctx.say(13, `Innovationskontoret beviljade ${formatKr(GRANT)} i verifieringsmedel. Pengarna betalas ut mot redovisade kostnader, tidigast om fyra veckor.`, "action:noor");
+    receivables.push({ label: "Beviljade verifieringsmedel", amount: GRANT, due: 42, known: 13, grant: true });
   }
 
   // Hemma.
@@ -301,26 +383,134 @@ export function simulate(track: TrackId, profile: ProfileId, choices: Choices, s
     ctx.rel("alex", -2, "Du hörde inte av dig.", "home");
   }
 
-  // Läget inför fredagens möte: bara det som avgjorts senast dag 8.
-  const motpartPromise = promises.find((p) => p.to !== "Alex");
-  const week1: WeekSummary = {
-    motpartTrust: relations.motpart.start + relations.motpart.changes.filter((c) => c.day <= DEAL_DAY).reduce((a, c) => a + c.delta, 0),
-    promise: motpartPromise ? ((motpartPromise.settledDay ?? 99) <= DEAL_DAY ? motpartPromise.status : "öppet") : null,
-    extOk: world.extOk,
-    move,
-    offer: choices.offer,
+  // Dag för dag: kassakriser på morgonen, förfrågningar under dagen och fredagens möte.
+  const reqDefs = requestsFor(track);
+  let week1: WeekSummary | null = null;
+  let dealAccepted: boolean | null = null;
+  const hedvigLoans = () => crises.filter((c) => c.choice === "hedvig").length;
+
+  const summarize = (): WeekSummary => {
+    const motpartPromise = promises.find((p) => p.to !== "Alex");
+    return {
+      motpartTrust: relAt("motpart", DEAL_DAY),
+      promise: motpartPromise ? ((motpartPromise.settledDay ?? 99) <= DEAL_DAY ? motpartPromise.status : "öppet") : null,
+      extOk: world.extOk,
+      move,
+      offer: choices.offer,
+      specialistTrust: relAt("specialist", DEAL_DAY),
+      flags: [...flags].sort(),
+    };
   };
 
-  // Vecka 2: fredagens möte.
-  let dealAccepted: boolean | null = null;
-  if (choices.deal) {
-    const opt = def.deal.options(week1).find((o) => o.id === choices.deal);
-    if (!opt || !opt.available) throw new Error(`Alternativet ${choices.deal} är inte tillgängligt`);
-    at(DEAL_DAY);
-    def.deal.resolve(ctx, choices.deal, week1);
-    if (choices.deal === "b") dealAccepted = def.deal.counterAccepted(week1);
+  for (let d = 1; d <= HORIZON; d++) {
+    if (!isWeekend(d)) {
+      at(d);
+      const bal = projectBalance(START, events, d)[d].balance;
+      if (bal < 0) resolveCrisis(d, -bal);
+      for (const r of reqDefs.filter((x) => x.day === d)) {
+        at(d);
+        if (!r.when(ctx)) continue;
+        const raw = choices.replies?.[r.id];
+        const reply = raw && raw !== "ignorera" && r.options.some((o) => o.id === raw) ? raw : null;
+        if (raw && raw !== "ignorera" && reply === null) throw new Error(`Okänt svar ${raw} på ${r.id}`);
+        requests.push({ id: r.id, day: r.day, from: r.from, role: r.role, text: r.text, options: r.options, reply });
+        r.resolve(ctx, reply);
+      }
+      if (d === DEAL_DAY) {
+        at(DEAL_DAY);
+        if (choices.board === "optimistisk" && promises.some((p) => p.status === "brutet" && (p.settledDay ?? 99) <= DEAL_DAY && p.to !== "Alex")) {
+          ctx.rel("hedvig", -1, "Hon hörde om förseningen från någon annan än dig.", "board");
+        }
+        week1 = summarize();
+        if (choices.deal) {
+          const opt = def.deal.options(week1).find((o) => o.id === choices.deal);
+          if (!opt || !opt.available) throw new Error(`Alternativet ${choices.deal} är inte tillgängligt`);
+          at(DEAL_DAY);
+          def.deal.resolve(ctx, choices.deal, week1);
+          if (choices.deal === "b") dealAccepted = def.deal.counterAccepted(week1);
+        }
+      }
+    }
   }
 
+  function resolveCrisis(d: number, gap: Ore) {
+    const outflows = events.filter((e) => e.day === d && e.amount < 0 && e.voided === undefined);
+    const balanceBefore = projectBalance(START, events, d)[d - 1].balance;
+    const options = crisisOptions({ track, day: d, gap, outflows, receivables, privateCash });
+    const wanted = choices.crises?.[d];
+    const pick = (id: CrisisChoice) => options.find((o) => o.id === id)!;
+    let choice: CrisisChoice;
+    if (wanted) {
+      if (!pick(wanted).available) throw new Error(`Alternativet ${wanted} går inte dag ${d}`);
+      choice = wanted;
+    } else choice = pick("anstand").available ? "anstand" : "paminnelse";
+    crises.push({ day: d, gap, balanceBefore, outflows: outflows.map((e) => ({ label: e.label, amount: e.amount })), options, choice });
+    const opt = pick(choice);
+    const first = crises.length === 1;
+    const salary = outflows.some((e) => isSalary(track, e));
+    const payee = payeeOf(track, outflows[0]);
+
+    const postpone = (fee: Ore, tag: string) => {
+      const due = d + POSTPONE_DAYS;
+      for (const e of outflows) {
+        e.voided = d;
+        events.push({ ...e, id: `${e.id}-flytt${d}`, day: due, label: `${e.label.replace(/ \(uppskjuten\)$/, "")} (uppskjuten)`, status: "avtalat", cause: "choice:crisis", known: d, voided: undefined, expectedDay: undefined });
+      }
+      if (fee > 0) events.push({ id: `crisis-${due}-${tag}${d}`, day: due, amount: -fee, label: tag === "ranta" ? "Förseningsersättning och dröjsmålsränta" : "Påminnelseavgift, förseningsersättning och ränta", status: "avtalat", cause: "choice:crisis", known: d });
+      return due;
+    };
+
+    if (choice === "anstand") {
+      const due = postpone(opt.cost, "ranta");
+      if (salary) {
+        ctx.say(d, `Kassan räckte inte till lönerna. Du ringde Teo klockan 7.50. Han gick med på att få lönen ${dayLabel(due)}.`, "choice:crisis");
+        ctx.rel("specialist", -2, "Hans lön kom en vecka sent.", "choice:crisis");
+      } else {
+        ctx.say(d, `Kassan räckte inte. Du ringde ${payee} före nio. De gick med på att vänta till ${dayLabel(due)} mot ${formatKr(opt.cost)} i förseningsersättning och ränta.`, "choice:crisis");
+      }
+    } else if (choice === "paminnelse") {
+      const due = postpone(opt.cost, "paminnelse");
+      if (salary) {
+        ctx.say(d, `Lönerna gick inte ut. Teo såg det på sitt konto klockan 10. De betalas ${dayLabel(due)}.`, "choice:crisis");
+        ctx.rel("specialist", -3, "Lönen uteblev utan att någon sa något.", "choice:crisis");
+      } else {
+        ctx.say(d, `Betalningen gick inte i väg. ${capital(payee)} skickade en påminnelse samma eftermiddag. Med avgifter och ränta blir det ${formatKr(opt.cost)} extra ${dayLabel(due)}.`, "choice:crisis");
+      }
+      if (!hedvigAway(d)) ctx.rel("hedvig", -1, `${capital(payee === "mottagaren" ? "en leverantör" : payee)} ringde henne om en obetald faktura.`, "choice:crisis");
+    } else if (choice === "hedvig") {
+      events.push({ id: `crisis-${d}-agarlan`, day: d, amount: opt.amount, label: "Ägarlån beviljat per telefon", status: "avtalat", cause: "choice:crisis", known: d });
+      ctx.debt("Ägarlån från Hedvig, beviljat per telefon", opt.amount, LOAN_DUE);
+      ctx.say(d, `Du ringde Hedvig klockan 7.40. Hon beviljade ett ägarlån på ${formatKr(opt.amount)} och förde in det i protokollet i efterhand.`, "choice:crisis");
+      if (hedvigLoans() > 1) {
+        ctx.rel("hedvig", -1, "Det andra lånet på två veckor.", "choice:crisis");
+      } else if (flags.has("kort-svar")) {
+        ctx.rel("hedvig", -2, "Du hade skrivit att allt var under kontroll.", "choice:crisis");
+      } else if (choices.board === "optimistisk" && first) {
+        ctx.rel("hedvig", -1, "På torsdagen sa du att planen höll.", "choice:crisis");
+        ctx.say(d, "Hedvig begär en kassarapport varje fredag fram till nästa möte.", "choice:crisis");
+      } else if (flags.has("rapport")) {
+        ctx.rel("hedvig", 0, "Hon hade redan sett siffrorna i din rapport.", "choice:crisis");
+      }
+    } else if (choice === "privat") {
+      events.push({ id: `crisis-${d}-privat`, day: d, amount: opt.amount, label: "Lån från grundaren, privat sparande", status: "bokfört", cause: "choice:crisis", known: d });
+      privateCash -= opt.amount;
+      ctx.debt("Lån från grundaren, privat sparande", opt.amount, LOAN_DUE);
+      ctx.say(d, `Du förde över ${formatKr(opt.amount)} från ert gemensamma sparkonto till bolaget innan banken öppnade. Kvar på kontot: ${formatKr(privateCash)}.`, "choice:crisis");
+      ctx.rel("alex", -1, "Hushållets buffert användes utan att ni pratat om det.", "choice:crisis");
+      if (choices.board !== "tidig") ctx.say(d, "Hedvig frågar varför ett lån från dig står i bokföringen utan styrelsebeslut.", "choice:crisis");
+    } else {
+      const r = receivables
+        .filter((x) => !x.grant && !x.sold && x.known <= d && x.due > d)
+        .map((x) => ({ x, fee: feeOf(x.amount, FACTOR_FEE_PPM) }))
+        .filter((y) => y.x.amount - y.fee >= gap)
+        .sort((a, b) => a.x.amount - b.x.amount)[0];
+      r.x.sold = { day: d, net: r.x.amount - r.fee, fee: r.fee };
+      events.push({ id: `crisis-${d}-fakturakop`, day: d, amount: r.x.amount - r.fee, label: `Såld faktura: ${r.x.label}`, status: "bokfört", cause: "choice:crisis", known: d });
+      ctx.say(d, `Du sålde fakturan ”${r.x.label}” till ett finansbolag. Ni fick ${formatKr(r.x.amount - r.fee)} samma dag. Avgiften var ${formatKr(r.fee)}.`, "choice:crisis");
+    }
+  }
+
+  const w1 = week1 ?? summarize();
   const failedAssumptions: Prediction["assumption"][] = [];
   const offerTestsExt = choices.offer === "A" || (track === "livsmedel" && choices.offer === "B");
   if (!world.extOk && offerTestsExt) failedAssumptions.push("ext");
@@ -331,13 +521,13 @@ export function simulate(track: TrackId, profile: ProfileId, choices: Choices, s
   return {
     world,
     knowledge: k,
-    start: START_CASH,
+    start: START,
     horizon: HORIZON,
     events,
     receivables,
-    series: projectBalance(START_CASH, events, HORIZON),
-    firstUnpaid: firstUnpaid(START_CASH, events, HORIZON),
-    lowest: lowestBalance(START_CASH, events, HORIZON),
+    series: projectBalance(START, events, HORIZON),
+    firstUnpaid: firstUnpaid(START, events, HORIZON),
+    lowest: lowestBalance(START, events, HORIZON),
     consequences,
     relations,
     promises,
@@ -347,13 +537,16 @@ export function simulate(track: TrackId, profile: ProfileId, choices: Choices, s
     proofs,
     captable,
     privateCash,
+    privateStart: PRIVATE_CASH,
     counterpartMove: move,
     needAfter16,
-    postponed,
+    postponed: crises.some((c) => c.choice === "anstand" || c.choice === "paminnelse"),
     failedAssumptions,
-    mondayGap,
+    crises,
+    debts,
+    requests,
     needsWarning: warn,
-    week1,
+    week1: w1,
     dealAccepted,
   };
 }
@@ -362,11 +555,19 @@ export function simulate(track: TrackId, profile: ProfileId, choices: Choices, s
 export function knownEvents(o: Outcome, day: number): CashEvent[] {
   const out: CashEvent[] = [];
   for (const e of o.events) {
+    if (e.voided !== undefined && e.voided <= day) continue;
+    const clean: CashEvent = { ...e };
+    delete clean.voided;
     const known = e.known ?? 0;
-    if (known <= day) out.push(e);
-    else if (e.expectedDay !== undefined) out.push({ ...e, day: e.expectedDay, status: "planerat", label: e.label.replace(/ \(försenad\)$/, "") });
+    if (known <= day) out.push(clean);
+    else if (e.expectedDay !== undefined) out.push({ ...clean, day: e.expectedDay, status: "planerat", label: e.label.replace(/ \(försenad\)$/, "") });
   }
   return out;
+}
+
+/** Kriser och förfrågningar som grundaren har mött fram till och med `day`. */
+export function crisisOn(o: Outcome, day: number): CrisisRecord | undefined {
+  return o.crises.find((c) => c.day === day);
 }
 
 export interface PredictionScore {
@@ -377,10 +578,15 @@ export interface PredictionScore {
   confidence: number;
 }
 
+/** Första dagen i vecka 1 då kassan inte räckte, oavsett hur det löstes. */
+export function firstCrisisWeek1(o: Outcome): number | null {
+  const c = o.crises.find((x) => x.day <= 7);
+  return c ? c.day : null;
+}
+
 export function scorePrediction(p: Prediction, o: Outcome): PredictionScore {
-  const firstWeek = o.series.slice(0, 8).find((x) => x.balance < 0);
-  const unpaid = firstWeek ? { day: firstWeek.day } : null;
-  const actualCash: Prediction["cash"] = unpaid === null ? "aldrig" : unpaid.day <= 4 ? "tidigt" : "senare";
+  const first = firstCrisisWeek1(o);
+  const actualCash: Prediction["cash"] = first === null ? "aldrig" : first <= 4 ? "tidigt" : "senare";
   const actualAssumption = o.failedAssumptions.length ? o.failedAssumptions : (["inget"] as Prediction["assumption"][]);
   const cash = { predicted: p.cash, actual: actualCash, hit: p.cash === actualCash };
   const counterpart = { predicted: p.counterpart, actual: o.counterpartMove, hit: p.counterpart === o.counterpartMove };
@@ -395,8 +601,10 @@ export interface Prediction2Score {
   confidence: number;
 }
 
+export const CASH_BANDS = { low: kr(25000), high: kr(100000) };
+
 export function cashBand(ore: Ore): Prediction2["cash14"] {
-  return ore < 0 ? "under" : ore <= kr(10000) ? "lag" : "hog";
+  return ore < CASH_BANDS.low ? "lag" : ore <= CASH_BANDS.high ? "mellan" : "hog";
 }
 
 export function scorePrediction2(track: TrackId, p: Prediction2, o: Outcome): Prediction2Score {

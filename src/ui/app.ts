@@ -3,21 +3,21 @@ import { TRACKS, TRACK_ORDER } from "../engine/content";
 import {
   INTRO, ABOUT, PROFILES, FACTS, PREBOARD, preBoardResult, BOARD_OPENING, BOARD, boardResult,
   BLOCKS_OPENING, actionLabel, actionCost, actionResult, PREDICTION_INTRO, HOME, MEDAL_TEXT, CAUSE_TEXT,
-  MONDAY_OPENING, MONDAY_TEXT, WARNING_CHOICES, PREDICTION2_INTRO,
+  CRISIS_OPENING, CRISIS_TEXT, WARNING_CHOICES, PREDICTION2_INTRO, baseGap,
 } from "../engine/common";
 import { telemetryEnabled, sendPlaythrough, clientId, APP_VERSION } from "../data/telemetry";
 import {
-  knowledgeFrom, availableActions, scorePrediction, scorePrediction2, dayLabel, makeWorld, mondayAmounts, knownEvents,
-  BLOCKS, HORIZON, START_CASH, DEAL_DAY, PRIVATE_CASH, isWeekend,
+  knowledgeFrom, availableActions, scorePrediction, scorePrediction2, dayLabel, dayName, makeWorld, knownEvents, hedvigAway,
+  BLOCKS, HORIZON, DEAL_DAY, GRANT, isWeekend,
 } from "../engine/sim";
 import {
-  newGame, step, replay, toSave, outcomeOf, rewind, rewindPoints, STOPS, SAVE_VERSION, type Command, type Game, type SaveFile,
+  newGame, step, replay, toSave, outcomeOf, rewind, rewindPoints, pendingRequest, STOPS, SAVE_VERSION, type Command, type Game, type SaveFile,
 } from "../engine/campaign";
-import type { Board, Home, Mandate, Offer, Outcome, PreBoard, Prediction, Prediction2, ProfileId, TrackId, MondayChoice, WarningChoice, DealChoice, PersonKey } from "../engine/types";
+import type { Board, Home, Mandate, Offer, Outcome, PreBoard, Prediction, Prediction2, ProfileId, TrackId, CrisisChoice, WarningChoice, DealChoice, PersonKey } from "../engine/types";
 
 // ---------------- Tillstånd och lagring ----------------
 
-const KEY = "entreprenorskapslyftet-v2";
+const KEY = "entreprenorskapslyftet-v3";
 let game: Game | null = null;
 let pick = { track: "digital" as TrackId, profile: "forskare" as ProfileId };
 let notice = "";
@@ -79,7 +79,7 @@ function week(day: number): number {
 
 const CLOCK: Partial<Record<Game["phase"], string>> = {
   preboard: "torsdag 13.48", board: "torsdag 14.00", predict1: "torsdag 15.55", decide: "torsdag 16.00",
-  monday: "måndag 07.30", warning: "tisdag 16.40", predict2: "fredag dag 8", deal: "fredag dag 8",
+  crisis: "07.30", warning: "tisdag 16.40", predict2: "fredag dag 8", deal: "fredag dag 8",
 };
 
 function clockText(): string {
@@ -87,6 +87,8 @@ function clockText(): string {
   if (game.phase === "blocks") return `Vecka 3 · ${["torsdag 14.30", "torsdag 15.00", "torsdag 15.30", "torsdag 16.00"][Math.min(game.actions.length, 3)]}`;
   if (game.phase === "day") return `Vecka ${week(game.day)} · ${stopLabel(game.day).toLowerCase()}`;
   if (game.phase === "end") return "Vecka 5 · torsdag dag 14";
+  if (game.phase === "crisis") return `Vecka ${week(game.day)} · ${dayName(game.day)} 07.30`;
+  if (game.phase === "request") return `Vecka ${week(game.day)} · ${dayName(game.day)} dag ${game.day}`;
   return `Vecka ${week(game.day)} · ${CLOCK[game.phase] ?? ""}`;
 }
 
@@ -147,7 +149,7 @@ const VIEWS: Record<Game["phase"] | "start", () => string> = {
 
   board: () => `<div class="result" role="status"><p class="when">13.48 · ${esc(PREBOARD[game!.preBoard!].label)}</p>${p(preBoardResult(game!.preBoard!, T(), world()))}</div>
       <h2 tabindex="-1">Styrelsen vill veta läget</h2>${p(BOARD_OPENING)}
-      <div class="choices">${(Object.keys(BOARD) as Board[]).map((k) => choiceBtn("board", k, BOARD[k].label, BOARD[k].detail)).join("")}</div>`,
+      <div class="choices">${(Object.keys(BOARD(T())) as Board[]).map((k) => choiceBtn("board", k, BOARD(T())[k].label, BOARD(T())[k].detail)).join("")}</div>`,
 
   blocks: () => {
     const g = game!;
@@ -155,7 +157,7 @@ const VIEWS: Record<Game["phase"] | "start", () => string> = {
     const k = know();
     const left = BLOCKS - g.actions.length;
     const avail = availableActions(g.profile).filter((a) => !g.actions.includes(a) && !(a === "alex" && k.alexArranged));
-    return `<div class="result"><p class="when">14.00 · Styrelsen</p>${p(boardResult(g.board!, g.preBoard === "prognos"))}</div>
+    return `<div class="result"><p class="when">14.00 · Styrelsen</p>${p(boardResult(g.board!, g.preBoard === "prognos", t))}</div>
       <h2 tabindex="-1">Tre halvtimmar till klockan 16</h2>${p(BLOCKS_OPENING)}
       ${blockLog()}
       <h3>${left === 3 ? "Vad gör du först?" : `Du har ${left} spelblock kvar`}</h3>
@@ -167,9 +169,9 @@ const VIEWS: Record<Game["phase"] | "start", () => string> = {
     const t = T();
     return `${blockLog()}<h2 tabindex="-1">Skriv ner vad du tror</h2>${p(PREDICTION_INTRO)}
       <form id="pred1">
-      ${radios("cash", "Hamnar kassan under noll den närmaste veckan?", [["aldrig", "Nej, den räcker hela veckan"], ["tidigt", "Ja, redan till måndagens förfall"], ["senare", "Ja, men senare i veckan"]])}
+      ${radios("cash", "Räcker kassan till alla förfall den närmaste veckan?", [["aldrig", "Ja, hela veckan"], ["tidigt", "Nej, inte till måndagens förfall"], ["senare", "Nej, men det tar slut senare i veckan"]])}
       ${radios("counterpart", `Vad gör ${t.motpart.name} inom en vecka?`, [["hela", "Binder sig till hela nästa steg med oss"], ["mindre", "Går med på ett mindre steg"], ["vantar", "Väntar på bättre underlag"], ["annan", "Går vidare med någon annan"]])}
-      ${radios("assumption", "Vilket antagande är mest osäkert?", [["ext", t.extAssumption], ["betalning", `Att ${lc(t.base.inflowLabel)} kommer dag 11`], ["hemma", "Att hämtningen löser sig"], ["inget", "Inget av dem, planen håller"]])}
+      ${radios("assumption", "Vilket antagande är mest osäkert?", [["ext", t.extAssumption], ["betalning", `Att ${lc(t.econ.inflow.label)} kommer dag 11`], ["hemma", "Att hämtningen löser sig"], ["inget", "Inget av dem, planen håller"]])}
       ${confidence()}
       <div class="row"><button class="primary" type="submit">Spara förutsägelsen</button></div></form>`;
   },
@@ -194,18 +196,24 @@ const VIEWS: Record<Game["phase"] | "start", () => string> = {
 
   day: () => dayView(),
 
-  monday: () => {
-    const o = outcomeOf(game!)!;
-    const t = T();
-    const gap = o.mondayGap!;
-    const am = mondayAmounts(gap);
-    const bal = formatKr(projectBalance(START_CASH, knownEvents(o, 3), 4)[3].balance);
-    return `<h2 tabindex="-1">Måndagens förfall går inte att betala</h2>${p(MONDAY_OPENING(bal, formatKr(gap), t.base.mondayLabel))}
-      <div class="choices">
-        ${choiceBtn("monday", "flytta", MONDAY_TEXT.flytta.label, MONDAY_TEXT.flytta.detail, !am.flytta, am.flytta ? "" : "Räcker inte: glappet är större än förfallet minus avgiften.")}
-        ${choiceBtn("monday", "hedvig", MONDAY_TEXT.hedvig.label(formatKr(am.hedvig)), MONDAY_TEXT.hedvig.detail)}
-        ${choiceBtn("monday", "privat", MONDAY_TEXT.privat.label(formatKr(am.privat ?? gap)), MONDAY_TEXT.privat.detail, am.privat === null, am.privat === null ? "Ert privata sparande räcker inte." : "")}
-      </div>`;
+  crisis: () => {
+    const g = game!;
+    const o = outcomeOf(g)!;
+    const c = o.crises.find((x) => x.day === g.day)!;
+    const due = c.outflows.reduce((a, e) => a - e.amount, 0);
+    return `${dayEvents(g.prevDay + 1, g.day - 1)}<h2 tabindex="-1">Kassan räcker inte i dag</h2>${p(CRISIS_OPENING(cap(dayLabel(g.day)), formatKr(c.balanceBefore), formatKr(due), formatKr(c.gap)))}
+      <ul class="facts">${c.outflows.map((e) => `<li>${esc(e.label)}: ${formatKr(-e.amount)}</li>`).join("")}</ul>
+      ${hedvigAway(g.day) ? `<p class="small">Hedvig sitter i ett annat bolags styrelse i dag och går inte att nå.</p>` : ""}
+      <div class="choices">${c.options.map((x) => choiceBtn("crisis", x.id, (x.available || x.id !== "faktura" ? CRISIS_TEXT[x.id].label(formatKr(x.amount)) : "Sälj en skickad faktura"), x.cost > 0 ? `${x.detail} Kostnad: ${formatKr(x.cost)}.` : x.detail, !x.available, x.available ? "" : x.why ?? "")).join("")}</div>`;
+  },
+
+  request: () => {
+    const g = game!;
+    const r = pendingRequest(g)!;
+    return `${dayEvents(g.prevDay + 1, g.day - 1)}<h2 tabindex="-1">${esc(r.from)} hör av sig</h2>
+      <p class="small">${esc(r.from)}, ${esc(r.role)}</p>${p(r.text)}
+      <div class="choices">${r.options.map((x) => choiceBtn("reply", x.id, x.label, x.detail)).join("")}
+      ${choiceBtn("reply", "ignorera", "Svara inte nu", "Dagen går vidare. Det som händer då händer utan ditt svar.")}</div>`;
   },
 
   warning: () => {
@@ -221,7 +229,7 @@ const VIEWS: Record<Game["phase"] | "start", () => string> = {
       <p>${esc(t.deal.who.name)}, ${esc(t.deal.who.role)}, har bett om ett möte. Du vet att det handlar om pengar mot ett åtagande.</p>
       <form id="pred2">
       ${radios("counter", `Om du lägger ett motbud, tror du att ${t.deal.who.name.split(" ")[0]} säger ja?`, [["ja", "Ja"], ["nej", "Nej"]])}
-      ${radios("cash14", "Hur mycket finns i kassan torsdag dag 14?", [["under", "Under noll"], ["lag", "Mellan 0 och 10 000 kr"], ["hog", "Mer än 10 000 kr"]])}
+      ${radios("cash14", "Hur mycket finns i kassan torsdag dag 14?", [["lag", "Under 25 000 kr"], ["mellan", "Mellan 25 000 och 100 000 kr"], ["hog", "Mer än 100 000 kr"]])}
       ${confidence()}
       <div class="row"><button class="primary" type="submit">Spara förutsägelsen</button></div></form>`;
   },
@@ -321,14 +329,14 @@ function sideBefore(): string {
   const g = game!;
   const k = know();
   const known: string[] = [];
-  if (k.prognos) known.push("9 000 kr saknas på måndag om inget händer.");
+  if (k.prognos) known.push(`${formatKr(baseGap(t) * 100)} saknas på måndag om inget händer.`);
   if (k.hint !== null) known.push(`${t.specialist.name} tror att det ${k.hint ? "håller" : "inte håller"}. Bedömning, inte mätt.`);
   if (k.truth !== null) known.push(`Kontrollerat: ${k.truth ? t.extOkText : t.extBadText}`);
   if (k.advance) known.push(`${t.motpart.name} kan erbjuda bättre villkor om du binder dig.`);
   if (k.competitor) known.push(`${t.competitor} väntar på ${t.slot}.`);
-  if (k.noor) known.push("Verifieringsmedel kan täcka upp till 5 000 kr av ett avgränsat test.");
+  if (k.noor) known.push(`Verifieringsmedel på upp till ${formatKr(GRANT)} kan sökas. Beslut om två veckor, utbetalning mot kostnader.`);
   if (k.alexArranged) known.push("Alex hämtar i kväll.");
-  if (g.board === "tidig") known.push("Styrelsen har gett bryggmandat: ägarlån högst 20 000 kr.");
+  if (g.board === "tidig") known.push(`Styrelsen har gett bryggmandat: ägarlån på ${formatKr(t.econ.bridge * 100)}.`);
   const rows = [
     ["14.00", "Styrelsemöte", g.board ? "klart" : "avtalat"],
     ["16.00", `${t.motpart.name} behöver besked`, "avtalat"],
@@ -336,7 +344,7 @@ function sideBefore(): string {
   ];
   return `<section aria-labelledby="h-today"><h3 id="h-today">I dag</h3>
       <ul class="cal">${rows.map(([a, b, c]) => `<li><span class="time">${a}</span><span>${esc(b)}</span><span class="status">${esc(c)}</span></li>`).join("")}</ul></section>
-    <section aria-labelledby="h-cash"><h3 id="h-cash">Kassa</h3><ul class="facts">${FACTS(t).slice(0, 3).map((f) => `<li>${esc(f)}</li>`).join("")}</ul></section>
+    <section aria-labelledby="h-cash"><h3 id="h-cash">Kassa</h3><ul class="facts">${FACTS(t).slice(0, 4).map((f) => `<li>${esc(f)}</li>`).join("")}</ul></section>
     <section aria-labelledby="h-known"><h3 id="h-known">Det du vet</h3>${known.length ? `<ul class="facts">${known.map((f) => `<li>${esc(f)}</li>`).join("")}</ul>` : `<p class="small">Inget mer än det alla vet.</p>`}</section>
     <section aria-labelledby="h-people"><h3 id="h-people">Personer</h3><ul class="facts">
       <li><b>${esc(t.motpart.name)}</b>, ${esc(t.motpart.role)}</li><li><b>${esc(t.specialist.name)}</b>, ${esc(t.specialist.role)}</li>
@@ -347,9 +355,10 @@ function sideDays(): string {
   const g = game!;
   const t = T();
   const o = outcomeOf(g)!;
-  const today = g.day;
+  // Under morgonens kris har grundaren inte valt än: visa läget som det var i går kväll.
+  const today = g.phase === "crisis" ? g.day - 1 : g.day;
   const ev = knownEvents(o, today);
-  const series = projectBalance(START_CASH, ev, HORIZON);
+  const series = projectBalance(o.start, ev, HORIZON);
   const now = series[Math.min(today, HORIZON)].balance;
   const future = series.slice(today + 1).filter((x) => !isWeekend(x.day));
   const low = future.length ? future.reduce((m, x) => (x.balance < m.balance ? x : m), future[0]) : null;
@@ -361,13 +370,16 @@ function sideDays(): string {
   });
   const cal = ev.filter((e) => e.day > today && e.day <= HORIZON).sort((a, b) => a.day - b.day).slice(0, 4);
   const meetings = today < DEAL_DAY && today >= 7 ? [`Fredag dag 8: möte med ${t.deal.who.name}`] : [];
+  const away = today >= 7 && today <= 12 ? `<li><span class="time">dag 11–12</span><span>Hedvig går inte att nå</span><span class="status">${today >= 11 ? "i dag" : "känt"}</span></li>` : "";
+  const debts = o.debts.filter((d) => d.day <= today);
   return `<section aria-labelledby="h-cash2"><h3 id="h-cash2">Kassa</h3><ul class="facts">
       <li${now < 0 ? ' class="warn"' : ""}>På kontot nu: <b>${formatKr(now)}</b>${now < 0 ? ". Ofinansierat." : ""}</li>
       ${low ? `<li>Lägst framåt, enligt det du vet: ${formatKr(low.balance)} ${esc(dayLabel(low.day))}</li>` : ""}
       ${gapAhead ? `<li class="warn">Första glapp: ${esc(dayLabel(gapAhead.day))}</li>` : ""}
-      ${o.privateCash !== PRIVATE_CASH ? `<li>Privat buffert: ${formatKr(o.privateCash)}</li>` : ""}</ul></section>
+      ${debts.length ? `<li>Lån att betala tillbaka dag ${debts[0].due}: ${formatKr(debts.reduce((a, d) => a + d.amount, 0))}</li>` : ""}
+      ${o.crises.some((c) => c.choice === "privat" && c.day <= today) ? `<li>Privat buffert kvar: ${formatKr(privateLeft(o, today))}</li>` : ""}</ul></section>
     <section aria-labelledby="h-cal"><h3 id="h-cal">Kalender</h3><ul class="cal">
-      ${meetings.map((m) => `<li><span class="time">dag 8</span><span>${esc(m.replace(/^Fredag dag 8: /, ""))}</span><span class="status">avtalat</span></li>`).join("")}
+      ${away}${meetings.map((m) => `<li><span class="time">dag 8</span><span>${esc(m.replace(/^Fredag dag 8: /, ""))}</span><span class="status">avtalat</span></li>`).join("")}
       ${cal.map((e) => `<li><span class="time">dag ${e.day}</span><span>${esc(e.label)}</span><span class="status">${esc(e.status)}</span></li>`).join("") || "<li>Inga kända förfall.</li>"}</ul></section>
     <section aria-labelledby="h-prom"><h3 id="h-prom">Löften</h3><ul class="facts">${promises.map((pr) => `<li><span class="st st-${pr.status}">${esc(pr.status)}</span> ${esc(pr.to)}: ${esc(pr.text)}</li>`).join("")}</ul></section>
     <section aria-labelledby="h-rel"><h3 id="h-rel">Relationer</h3><ul class="facts">${rel.map(([k, v]) => `<li><b>${esc(personName(k, t))}</b> ${esc(LEVEL(v))}</li>`).join("")}</ul></section>`;
@@ -376,27 +388,37 @@ function sideDays(): string {
 // ---------------- Slutbrev ----------------
 
 const MOVE: Record<string, string> = { hela: "band sig till hela nästa steg", mindre: "gick med på ett mindre steg", vantar: "väntar på bättre underlag", annan: "gick vidare med någon annan" };
-const CASHQ: Record<string, string> = { aldrig: "kassan räcker hela veckan", tidigt: "under noll redan till måndag", senare: "under noll senare i veckan" };
-const CASH14: Record<string, string> = { under: "under noll", lag: "0–10 000 kr", hog: "mer än 10 000 kr" };
+const CASHQ: Record<string, string> = { aldrig: "kassan räcker hela veckan", tidigt: "räcker inte till måndag", senare: "tar slut senare i veckan" };
+const CASH14: Record<string, string> = { lag: "under 25 000 kr", mellan: "25 000–100 000 kr", hog: "mer än 100 000 kr" };
+
+function privateLeft(o: Outcome, day: number): Ore {
+  return o.privateStart - o.crises.filter((c) => c.choice === "privat" && c.day <= day).reduce((a, c) => a + c.options.find((x) => x.id === "privat")!.amount, 0);
+}
+
+const CRISIS_DONE: Record<CrisisChoice, string> = { anstand: "anstånd", hedvig: "ägarlån från Hedvig", privat: "privat lån", faktura: "såld faktura", paminnelse: "obetald, påminnelse" };
 
 function endView(): string {
   const g = game!;
   const t = T();
   const o = outcomeOf(g)!;
-  const fu = o.firstUnpaid;
   const s1 = g.prediction ? scorePrediction(g.prediction, o) : null;
   const s2 = g.prediction2 ? scorePrediction2(g.track, g.prediction2, o) : null;
-  const assumptionText = (a: string) => ({ ext: t.extAssumption, betalning: `att ${lc(t.base.inflowLabel)} kommer dag 11`, hemma: "att hämtningen löser sig", inget: "inget av dem" })[a] ?? a;
+  const assumptionText = (a: string) => ({ ext: t.extAssumption, betalning: `att ${lc(t.econ.inflow.label)} kommer dag 11`, hemma: "att hämtningen löser sig", inget: "inget av dem" })[a] ?? a;
   const owners = Object.entries(o.captable).map(([k, v]) => `${k} ${(v / 10000).toLocaleString("sv-SE", { maximumFractionDigits: 1 })} %`).join(", ");
   const dealOpt = t.deal.options(o.week1).find((x) => x.id === g.deal);
-  const cashTitle = fu ? `Kassan räckte inte ${dayLabel(fu.day)}: ${formatKr(fu.shortfall)} saknades` : `Kassan räckte hela perioden. Lägst ${formatKr(o.lowest.balance)} ${dayLabel(o.lowest.day)}`;
+  const cashTitle = o.crises.length
+    ? `Kassan räckte inte ${o.crises.length === 1 ? "en dag" : `${o.crises.length} dagar`}: ${o.crises.map((c) => `dag ${c.day} (${CRISIS_DONE[c.choice]})`).join(", ")}`
+    : `Kassan räckte hela perioden. Lägst ${formatKr(o.lowest.balance)} ${dayLabel(o.lowest.day)}`;
+  const debtSum = o.debts.reduce((a, d) => a + d.amount, 0);
+  const open = o.receivables.filter((r) => !r.sold);
   return `<h2 tabindex="-1">Slutbrev: två veckor senare</h2>
     <p class="lead">${esc(t.motpart.name)} ${esc(MOVE[o.counterpartMove])}. På fredagens möte valde du: ${esc(lc(dealOpt?.label ?? "–"))}${o.dealAccepted === false ? ", men motbudet godtogs inte" : ""}.</p>
     <div class="facts-grid">
       <div><span class="k">Kassa dag 14</span><span class="v">${formatKr(o.series[HORIZON].balance)}</span></div>
       <div><span class="k">Ägande</span><span class="v small">${esc(owners)}</span></div>
-      <div><span class="k">Privat buffert</span><span class="v">${formatKr(o.privateCash)}</span></div>
-      <div><span class="k">Fordringar</span><span class="v">${formatKr(o.receivables.reduce((a, r) => a + r.amount, 0))}</span></div>
+      <div><span class="k">Lån att betala tillbaka</span><span class="v">${formatKr(debtSum)}</span></div>
+      <div><span class="k">Fordringar och beviljade medel</span><span class="v">${formatKr(open.reduce((a, r) => a + r.amount, 0))}</span></div>
+      <div><span class="k">Privat buffert kvar av ${formatKr(o.privateStart)}</span><span class="v">${formatKr(o.privateCash)}</span></div>
     </div>
     ${o.medals.length || o.proofs.length ? `<div class="medals">${o.medals.map((m) => `<div class="medal"><b>Medalj: ${esc(m)}</b><span>${esc(MEDAL_TEXT[m] ?? "")}</span></div>`).join("")}
       ${o.proofs.map((pf) => `<div class="medal proof"><b>Företagsbevis</b><span>${esc(pf.text)}</span></div>`).join("")}</div>` : ""}
@@ -405,9 +427,11 @@ function endView(): string {
     <section><h3>${esc(cashTitle)}</h3>
       <figure><svg class="chart" data-day="${HORIZON}" role="img" aria-label="Kassans saldo dag för dag, dag 0 till ${HORIZON}"></svg><figcaption>Saldo vid dagens slut. Under noll betyder ett ofinansierat behov.</figcaption></figure>
       <details><summary>Alla poster i kassan</summary><div class="scroll"><table><thead><tr><th>Dag</th><th>Post</th><th>Status</th><th class="num">Belopp</th></tr></thead><tbody>
-      ${[...o.events].sort((a, b) => a.day - b.day).map((e) => `<tr class="${e.day > HORIZON ? "later" : ""}"><td>${e.day}</td><td>${esc(e.label)}</td><td>${e.day > HORIZON ? "efter perioden" : esc(e.status)}</td><td class="num">${formatKr(e.amount, { sign: true })}</td></tr>`).join("")}
+      ${o.events.filter((e) => e.voided === undefined).sort((a, b) => a.day - b.day).map((e) => `<tr class="${e.day > HORIZON ? "later" : ""}"><td>${e.day}</td><td>${esc(e.label)}</td><td>${e.day > HORIZON ? "efter perioden" : esc(e.status)}</td><td class="num">${formatKr(e.amount, { sign: true })}</td></tr>`).join("")}
       </tbody></table></div>
-      ${o.receivables.length ? `<p class="small">Fordringar som ännu inte är pengar: ${o.receivables.map((r) => `${esc(r.label)} ${formatKr(r.amount)}, förfaller dag ${r.due}`).join("; ")}.</p>` : ""}</details>
+      ${open.length ? `<p class="small">Fordringar och beviljade medel som ännu inte är pengar: ${open.map((r) => `${esc(r.label)} ${formatKr(r.amount)}, väntas dag ${r.due}`).join("; ")}.</p>` : ""}
+      ${o.receivables.some((r) => r.sold) ? `<p class="small">Sålda fakturor: ${o.receivables.filter((r) => r.sold).map((r) => `${esc(r.label)}, ${formatKr(r.amount)} såld dag ${r.sold!.day} för ${formatKr(r.sold!.net)}`).join("; ")}.</p>` : ""}
+      ${o.debts.length ? `<p class="small">Lån: ${o.debts.map((d) => `${esc(d.label)} ${formatKr(d.amount)}, återbetalas dag ${d.due}`).join("; ")}.</p>` : ""}</details>
     </section>
     <section><h3>Relationer</h3><div class="rels">${(Object.keys(o.relations) as PersonKey[]).map((key) => {
       const r = o.relations[key];
@@ -469,9 +493,11 @@ function reflection(o: Outcome): string {
     return `Vilket villkor hade behövt ändras för att ${t.motpart.name} skulle ha fått veta i tid? Spela om från klockan 16 eller från tisdagens samtal i samma omvärld.`;
   if (o.binds.some((b) => /ensamrätt|exklusiv/i.test(b.text)))
     return "Pengarna kom snabbt, men något binder bolaget i ett år eller mer. Vem stängdes ute, och vad hade ett motbud kostat? Spela om från fredagens möte.";
-  if (o.firstUnpaid)
-    return `Kassan räckte inte ${dayLabel(o.firstUnpaid.day)}. Vilket förfall eller vilken inbetalning byggde planen på, och vem hade kunnat få veta tidigare?`;
-  if (o.postponed) return "Måndagens förfall fick flyttas. Vem bar kostnaden för det, och vad hade styrelsen behövt veta klockan 14 på torsdagen?";
+  if (o.crises.length > 1)
+    return `Kassan räckte inte ${o.crises.length} gånger. Den andra gången berodde på hur den första löstes. Vad hade styrelsen behövt veta klockan 14 på torsdagen?`;
+  if (o.crises.some((c) => c.choice === "paminnelse"))
+    return "En betalning gick tillbaka utan att mottagaren fick veta i förväg. Vem bar kostnaden, och vad hade ett samtal före nio kostat?";
+  if (o.postponed) return "Ett förfall fick skjutas upp. Vem bar kostnaden för det, och vad hade styrelsen behövt veta klockan 14 på torsdagen?";
   if (o.medals.length) return `${t.specialist.name} agerade utan dig. Vad i mandatet gjorde det möjligt, och vad hade hänt utan beloppsgränsen?`;
   if (o.counterpartMove === "annan") return `Du avstod på torsdagen. Vad frigjorde det, och vad kostade det på fredagens möte?`;
   return "Det gick att hålla ihop. Spela om i samma omvärld med ett djärvare eller försiktigare besked och se vad som ändras.";
@@ -516,7 +542,7 @@ function drawCharts() {
   document.querySelectorAll<SVGSVGElement>("svg.chart").forEach((svg) => {
     const today = Number(svg.dataset.day);
     const draw = () => {
-      const series = projectBalance(START_CASH, knownEvents(o, today), HORIZON);
+      const series = projectBalance(o.start, knownEvents(o, today), HORIZON);
       const W = svg.clientWidth || 600, H = 200, padL = 66, padR = 14, padT = 14, padB = 30;
       const vals = series.map((x) => x.balance);
       const max = Math.max(0, ...vals), min = Math.min(0, ...vals);
@@ -572,7 +598,8 @@ document.addEventListener("click", (ev) => {
     last?.focus();
   } else if (d.act === "end-blocks") run({ t: "endBlocks" });
   else if (d.act === "next") run({ t: "next" });
-  else if (d.monday) run({ t: "monday", v: d.monday as MondayChoice });
+  else if (d.crisis) run({ t: "crisis", day: game!.day, v: d.crisis as CrisisChoice });
+  else if (d.reply) run({ t: "reply", id: pendingRequest(game!)!.id, v: d.reply });
   else if (d.warning) run({ t: "warning", v: d.warning as WarningChoice });
   else if (d.rewind) {
     game = rewind(game!, Number(d.rewind));
@@ -606,7 +633,7 @@ document.addEventListener("change", (ev) => {
   const t = T();
   const parts: string[] = [];
   if (o) parts.push(`Blir bindande: ${t.offers[o].binds}`);
-  if (m) parts.push(m === "inget" ? `${t.specialist.name} väntar på dig vid varje avvikelse.` : m === "grans" ? `${t.specialist.name} kan agera själv inom 5 000 kr.` : `${t.specialist.name} kan agera själv utan beloppsgräns.`);
+  if (m) parts.push(m === "inget" ? `${t.specialist.name} väntar på dig vid varje avvikelse.` : m === "grans" ? `${t.specialist.name} kan agera själv inom 10 000 kr.` : `${t.specialist.name} kan agera själv utan beloppsgräns.`);
   if (o && m) {
     const late = o === "A" || (o === "B" && m === "inget");
     parts.push(late ? (know().alexArranged ? "Du blir sen, men Alex hämtar." : "Du blir kvar efter 16 och hinner inte till förskolan själv.") : "Du hinner till förskolan klockan 17.");
@@ -641,7 +668,7 @@ function share(btn: HTMLButtonElement) {
     choices: { v: SAVE_VERSION, commands: g.commands },
     prediction: { p1: g.prediction, p2: g.prediction2 },
     outcome: {
-      world: o.world, week1: o.week1, firstUnpaid: o.firstUnpaid, lowest: o.lowest, cash14: o.series[HORIZON].balance, counterpartMove: o.counterpartMove,
+      world: o.world, week1: o.week1, crises: o.crises.map((c) => ({ day: c.day, gap: c.gap, choice: c.choice })), requests: o.requests.map((r) => ({ id: r.id, reply: r.reply })), lowest: o.lowest, cash14: o.series[HORIZON].balance, counterpartMove: o.counterpartMove,
       medals: o.medals, proofs: o.proofs.map((x) => x.text), binds: o.binds.map((x) => x.text), captable: o.captable, dealAccepted: o.dealAccepted,
       promises: o.promises.map((x) => x.status), relations: Object.fromEntries(Object.entries(o.relations).map(([k, r]) => [k, r.end - r.start])),
       hits1: g.prediction ? scorePrediction(g.prediction, o).hits : null, hits2: g.prediction2 ? scorePrediction2(g.track, g.prediction2, o).hits : null,

@@ -1,6 +1,6 @@
 {
   "name": "entreprenorskapslyftet",
-  "version": "0.1.0",
+  "version": "0.3.0",
   "description": "Entreprenörskapslyftet – webbaserat textdrama om att bygga ett företag",
   "scripts": {
     "build": "node build.mjs",

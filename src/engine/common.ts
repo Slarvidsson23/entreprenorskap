@@ -1,15 +1,18 @@
 // Texter som är gemensamma för alla tre spår.
+import { formatKr, kr } from "./core";
 import type { TrackDef } from "./track";
-import type { ActionId, Board, Home, PreBoard, ProfileId, World, Knowledge } from "./types";
+import type { ActionId, Board, CrisisChoice, Home, PreBoard, ProfileId, World, Knowledge } from "./types";
 
 const lc = (x: string) => x.charAt(0).toLowerCase() + x.slice(1);
+const f = (n: number) => formatKr(kr(n));
 
 export const INTRO = [
-  "Du har elva tusen kronor på företagskontot. På måndag förfaller tjugo tusen. Någon behöver ett besked i dag, någon annan har planerat sin kväll kring ett löfte du redan gett.",
+  "Det finns mindre på företagskontot än det som förfaller på måndag. Någon behöver ett besked i dag, någon annan har planerat sin kväll kring ett löfte du redan gett.",
   "Du kan ringa och ändra på det mesta. De kommer att höra hur du säger det.",
 ];
 
-export const ABOUT = "Prototyp, steg 2. Två spelveckor i tre branscher: torsdagens beslut, veckan som följer och fredagens möte. Ett genomspel tar 20–25 minuter och kan sparas och återupptas. Allt i spelet är fiktivt.";
+export const ABOUT =
+  "Prototyp, steg 3. Två spelveckor i tre branscher: torsdagens beslut, veckan som följer och fredagens möte. Kassan kan ta slut vilken dag som helst, och andra människor hör av sig med egna frågor. Beloppen bygger på svenska exempel från 2026. Ett genomspel tar 25–30 minuter och kan sparas och återupptas. Allt i spelet är fiktivt.";
 
 export const PROFILES: Record<ProfileId, { name: string; line: string; detail: string }> = {
   forskare: {
@@ -25,11 +28,15 @@ export const PROFILES: Record<ProfileId, { name: string; line: string; detail: s
 };
 
 export const FACTS = (t: TrackDef) => [
-  "Kassa: 11 000 kr på kontot.",
-  `Måndag dag 4 förfaller 20 000 kr: ${lc(t.base.mondayLabel)}. Avtalat.`,
-  `Dag 11 väntas 18 000 kr: ${lc(t.base.inflowLabel)}. Planerat.`,
+  `Kassa: ${f(t.econ.start)} på kontot.`,
+  `Måndag dag 4 förfaller ${f(t.econ.monday.amount)}: ${lc(t.econ.monday.label)}. Avtalat.`,
+  `Torsdag dag 7 förfaller ${f(t.econ.running.amount)}: ${lc(t.econ.running.label)}. Avtalat.`,
+  `Måndag dag 11 väntas ${f(t.econ.inflow.amount)}: ${lc(t.econ.inflow.label)}. Planerat.`,
   "Klockan 17 ska barnet hämtas på förskolan. Det är din tur.",
 ];
+
+/** Glappet på måndag om inget annat händer, så som prognosen visar det klockan 13.48. */
+export const baseGap = (t: TrackDef) => Math.max(0, t.econ.monday.amount - t.econ.start);
 
 export const PREBOARD: Record<PreBoard, { label: string; cost: string }> = {
   prognos: { label: "Öppna kassaprognosen", cost: "12 minuter" },
@@ -40,8 +47,8 @@ export const PREBOARD: Record<PreBoard, { label: string; cost: string }> = {
 export function preBoardResult(pb: PreBoard, t: TrackDef, w: World): string[] {
   if (pb === "prognos")
     return [
-      "Kassaprognosen visar det du anade. 11 000 kr i dag. 20 000 kr förfaller på måndag. Om inget annat händer saknas 9 000 kr på måndag kväll.",
-      "Nästa inbetalning är planerad till dag 11. Den täcker glappet, men först en vecka efter förfallet.",
+      `Kassaprognosen visar det du anade. ${f(t.econ.start)} i dag. ${f(t.econ.monday.amount)} förfaller på måndag. Om inget annat händer saknas ${f(baseGap(t))} på måndag morgon.`,
+      `Nästa inbetalning, ${f(t.econ.inflow.amount)}, är planerad till dag 11. Den täcker glappet, men först en vecka efter förfallet. Allt du lovar i dag som kostar pengar före måndag gör glappet större.`,
     ];
   if (pb === "specialist") {
     const hintOk = w.hintCorrect ? w.extOk : !w.extOk;
@@ -55,17 +62,17 @@ export const BOARD_OPENING = [
   "– Kassan, säger hon. Vad behöver vi veta i dag och vad behöver du av oss?",
 ];
 
-export const BOARD: Record<Board, { label: string; detail: string }> = {
-  tidig: { label: "Berätta om måndagens glapp och be om ett bryggmandat", detail: "Styrelsen får veta nu. Du ber om ett ägarlån på högst 20 000 kr." },
-  optimistisk: { label: "Säg att planen håller", detail: "Kundbetalningen dag 11 täcker. Mötet går vidare." },
+export const BOARD = (t: TrackDef): Record<Board, { label: string; detail: string }> => ({
+  tidig: { label: "Berätta om måndagens glapp och be om ett bryggmandat", detail: `Styrelsen får veta nu. Du ber om ett räntefritt ägarlån på ${f(t.econ.bridge)} som återbetalas om sex veckor.` },
+  optimistisk: { label: "Säg att planen håller", detail: "Inbetalningen dag 11 täcker. Mötet går vidare." },
   vanta: { label: "Säg att du återkommer i morgon med siffror", detail: "Du köper en dag." },
-};
+});
 
-export function boardResult(b: Board, prognos: boolean): string[] {
+export function boardResult(b: Board, prognos: boolean, t: TrackDef): string[] {
   if (b === "tidig" && prognos)
     return [
-      "Du har siffrorna framför dig: 9 000 kr saknas på måndag, inbetalningen kommer dag 11.",
-      "Hedvig ställer två frågor och dikterar sedan till protokollet: VD får ta upp ett ägarlån på högst 20 000 kr till och med dag 14. Avvikelser rapporteras samma dag.",
+      `Du har siffrorna framför dig: ${f(baseGap(t))} saknas på måndag, inbetalningen kommer dag 11.`,
+      `Hedvig ställer två frågor och dikterar sedan till protokollet: VD får ta upp ett ägarlån på ${f(t.econ.bridge)}, med återbetalning måndag dag 46. Avvikelser rapporteras samma dag.`,
     ];
   if (b === "tidig")
     return [
@@ -99,7 +106,7 @@ export function actionLabel(a: ActionId, t: TrackDef): string {
 }
 
 export function actionCost(a: ActionId, t: TrackDef): string {
-  if (a === "kontroll" && t.kontroll.cost > 0) return `1 spelblock · ${t.kontroll.cost / 100} kr`;
+  if (a === "kontroll" && t.econ.kontroll > 0) return `1 spelblock · ${f(t.econ.kontroll)}`;
   return "1 spelblock";
 }
 
@@ -123,7 +130,7 @@ export function actionResult(a: ActionId, t: TrackDef, w: World, k: Knowledge): 
         : ["Alex svarar på tredje signalen. Det är tyst en stund.", "– Okej. Jag flyttar min träning. Tack för att du ringde före fyra."];
     case "noor":
       return [
-        "Noor har en lucka mellan två möten. – Verifieringsmedel kan täcka ett avgränsat test, upp till 5 000 kronor. Ansökan tar en kväll. Beslut om en vecka, inget är lovat.",
+        "Noor har en lucka mellan två möten. – Verifieringsmedel kan täcka ett avgränsat test. Första steget är upp till 50 000 kronor. Ansökan tar en kväll och beslut kommer om två veckor. Pengarna betalas ut mot redovisade kostnader, så de hjälper inte kassan nästa vecka.",
         "– Och gör inga offentliga presentationer av resultatet innan ni pratat med oss om patent.",
       ];
     case "kollega":
@@ -162,8 +169,10 @@ export const CAUSE_TEXT = (c: string, t: TrackDef): string => {
       return "hur du hanterade hämtningen";
     case "world":
       return "omvärlden, inte ditt val";
-    case "choice:monday":
-      return "ditt beslut på måndagsmorgonen";
+    case "choice:crisis":
+      return "hur du löste en dag då kassan inte räckte";
+    case "choice:request":
+      return "ditt svar på en förfrågan";
     case "choice:warning":
       return "ditt beslut på tisdagskvällen";
     case "choice:deal":
@@ -185,15 +194,17 @@ export const CAUSE_TEXT = (c: string, t: TrackDef): string => {
   }
 };
 
-export const MONDAY_OPENING = (bal: string, gap: string, label: string) => [
-  "Måndag klockan 07.30. Banken drar betalningen klockan 10.",
-  `${label}: 20 000 kr. På kontot finns ${bal}. Det saknas ${gap}.`,
+export const CRISIS_OPENING = (dayText: string, bal: string, due: string, gap: string) => [
+  `${dayText}, klockan 07.30. Banken drar dagens betalningar klockan 10.`,
+  `På kontot finns ${bal}. I dag förfaller ${due}. Det saknas ${gap}.`,
 ];
 
-export const MONDAY_TEXT = {
-  flytta: { label: "Be mottagaren flytta förfallet till tisdag dag 12", detail: "Kostar 1 500 kr i dröjsmålsavgift. Mottagaren minns det." },
-  hedvig: { label: (amount: string) => `Ring Hedvig och be om ett ägarlån på ${amount}`, detail: "Återbetalas dag 14 med 500 kr i avgift. Hedvig får veta läget nu." },
-  privat: { label: (amount: string) => `Låna ut ${amount} till bolaget från ert privata sparande`, detail: "Ni har 25 000 kr i buffert. Alex vet inte om det än." },
+export const CRISIS_TEXT: Record<CrisisChoice, { label: (amount: string) => string }> = {
+  anstand: { label: () => "Ring och be om anstånd en vecka" },
+  hedvig: { label: (a) => `Ring Hedvig och be om ett ägarlån på ${a}` },
+  privat: { label: (a) => `Låna ut ${a} till bolaget från ert privata sparande` },
+  faktura: { label: (a) => `Sälj en skickad faktura och få ${a} i dag` },
+  paminnelse: { label: () => "Låt betalningen gå tillbaka och ta påminnelsen" },
 };
 
 export const WARNING_CHOICES = (motpart: string) => ({

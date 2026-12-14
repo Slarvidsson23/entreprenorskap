@@ -21,21 +21,33 @@ export interface Ctx {
   offer: Offer;
   mandate: Mandate;
   profile: ProfileId;
-  lateCall: boolean; // grundaren ringde själv efter varningen på tisdagen
-  /** Lägger till en kassapost. Utan `known` blir posten känd den dag beslutet fattades. */
+  lateCall: boolean;
   add(e: CashEvent): void;
-  /** En följd som blir känd dag `day`. Senare relationsändringar och avgöranden dateras till samma dag. */
   say(day: number, text: string, cause: Cause): void;
   rel(p: PersonKey, delta: number, reason: string, cause: Cause): void;
   relNow(p: PersonKey): number;
   promise(to: string, text: string): PromiseRecord;
   settle(p: PromiseRecord, status: PromiseRecord["status"]): void;
   receivable(label: string, amount: Ore, due: number): void;
+  debt(label: string, amount: Ore, due: number): void;
   medal(name: string): void;
-  proof(text: string): void; // företagsbevis, t.ex. första återköpet
-  bind(text: string): void; // åtagande som binder bolaget framåt
+  proof(text: string): void;
+  bind(text: string): void;
   dilute(owner: string, postPpm: number): void;
   move(m: CounterpartMove): void;
+  flag(name: string): void;
+  hasFlag(name: string): boolean;
+}
+
+/** Alla belopp i ett spår, i kronor. Texterna hämtar sina siffror härifrån. */
+export interface Econ {
+  start: number;
+  monday: { label: string; amount: number; payee: string; salary?: boolean };
+  running: { label: string; amount: number };
+  inflow: { label: string; amount: number; payer: string };
+  bridge: number; // styrelsens bryggmandat vid tidigt besked
+  kontroll: number;
+  [key: string]: unknown;
 }
 
 export interface OfferText {
@@ -50,10 +62,9 @@ export interface DealOption {
   detail: string;
   binds: string;
   available: boolean;
-  why?: string; // varför alternativet är stängt eller villkorat
+  why?: string;
 }
 
-/** Fredagens möte i vecka 2: det andra huvudbeslutet. */
 export interface DealDef {
   who: { name: string; role: string };
   title: string;
@@ -63,28 +74,43 @@ export interface DealDef {
   resolve(c: Ctx, choice: DealChoice, o: WeekSummary): void;
 }
 
+/** En förfrågan som en annan person skickar av sig själv, med egen tidsfrist. */
+export interface RequestDef {
+  id: string;
+  day: number;
+  from: string;
+  role: string;
+  text: string[];
+  options: { id: string; label: string; detail: string }[];
+  /** Visas förfrågan i den här omgången? Får bara bero på val och omvärld fram till `day`. */
+  when(c: Ctx): boolean;
+  /** Följder av svaret. `reply` är null om spelaren inte svarade. Följder dateras till `day` eller senare. */
+  resolve(c: Ctx, reply: string | null): void;
+}
+
 export interface TrackDef {
   id: TrackId;
   name: string;
   tagline: string;
   teaser: string;
   pOk: number;
+  econ: Econ;
   motpart: { name: string; role: string };
   specialist: { name: string; role: string; pron: "hon" | "han" | "hen" };
   competitor: string;
   slot: string;
-  base: { mondayLabel: string; runningLabel: string; inflowLabel: string; payer: string };
   extAssumption: string;
   extOkText: string;
   extBadText: string;
   opening: string[];
   hint: { ok: string; bad: string };
-  kontroll: { label: string; cost: Ore; ok: string; bad: string };
+  kontroll: { label: string; ok: string; bad: string };
   motpartCall: string;
   afterFour: string;
   offers: Record<Offer, OfferText>;
   mandateText: Record<Mandate, string>;
-  warning: string[]; // tisdag dag 5, när avvikelsen syns och ingen har mandat
+  warning: string[];
   resolve(c: Ctx): void;
   deal: DealDef;
+  requests: RequestDef[];
 }

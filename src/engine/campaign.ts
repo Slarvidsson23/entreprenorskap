@@ -3,15 +3,15 @@
 // Samma spår, profil, frö och kommandon ger alltid samma spel.
 
 import { TRACKS } from "./content";
-import { BLOCKS, DEAL_DAY, HORIZON, availableActions, isWeekend, knowledgeFrom, makeWorld, mondayAmounts, simulate } from "./sim";
+import { BLOCKS, DEAL_DAY, HORIZON, availableActions, isWeekend, knowledgeFrom, makeWorld, simulate } from "./sim";
 import type {
   ActionId,
   Board,
   Choices,
+  CrisisChoice,
   DealChoice,
   Home,
   Mandate,
-  MondayChoice,
   Offer,
   Outcome,
   PreBoard,
@@ -22,8 +22,8 @@ import type {
   WarningChoice,
 } from "./types";
 
-export const SAVE_VERSION = 2;
-export const CONTENT_VERSION = "steg-2";
+export const SAVE_VERSION = 3;
+export const CONTENT_VERSION = "steg-3";
 
 export type Command =
   | { t: "pre"; v: PreBoard }
@@ -33,7 +33,8 @@ export type Command =
   | { t: "predict1"; v: Prediction }
   | { t: "decide"; offer: Offer; mandate: Mandate; home: Home }
   | { t: "next" }
-  | { t: "monday"; v: MondayChoice }
+  | { t: "crisis"; day: number; v: CrisisChoice }
+  | { t: "reply"; id: string; v: string }
   | { t: "warning"; v: WarningChoice }
   | { t: "predict2"; v: Prediction2 }
   | { t: "deal"; v: DealChoice };
@@ -47,7 +48,7 @@ export interface SaveFile {
   commands: Command[];
 }
 
-export type Phase = "preboard" | "board" | "blocks" | "predict1" | "decide" | "day" | "monday" | "warning" | "predict2" | "deal" | "end";
+export type Phase = "preboard" | "board" | "blocks" | "predict1" | "decide" | "day" | "crisis" | "request" | "warning" | "predict2" | "deal" | "end";
 
 export interface Game {
   track: TrackId;
@@ -65,7 +66,8 @@ export interface Game {
   offer: Offer | null;
   mandate: Mandate | null;
   home: Home | null;
-  monday: MondayChoice | null;
+  crises: Record<number, CrisisChoice>;
+  replies: Record<string, string>;
   warning: WarningChoice | null;
   prediction2: Prediction2 | null;
   deal: DealChoice | null;
@@ -78,7 +80,7 @@ export function newGame(track: TrackId, profile: ProfileId, seed: number): Game 
   return {
     track, profile, seed, commands: [], phase: "preboard", day: 0, prevDay: -1,
     preBoard: null, board: null, actions: [], blocksDone: false, prediction: null,
-    offer: null, mandate: null, home: null, monday: null, warning: null, prediction2: null, deal: null,
+    offer: null, mandate: null, home: null, crises: {}, replies: {}, warning: null, prediction2: null, deal: null,
   };
 }
 
@@ -86,7 +88,7 @@ export function choicesOf(g: Game): Choices | null {
   if (!g.offer || !g.mandate || !g.preBoard || !g.board) return null;
   return {
     preBoard: g.preBoard, board: g.board, actions: g.actions, offer: g.offer, mandate: g.mandate, home: g.home ?? "ringt",
-    prediction: g.prediction ?? undefined, monday: g.monday ?? undefined, warning: g.warning ?? undefined, deal: g.deal ?? undefined,
+    prediction: g.prediction ?? undefined, crises: g.crises, replies: g.replies, warning: g.warning ?? undefined, deal: g.deal ?? undefined,
   };
 }
 
@@ -102,7 +104,7 @@ function fail(msg: string): never {
 
 /** Tillämpar ett kommando. Kastar ett fel om det inte är tillåtet just nu. */
 export function apply(g0: Game, cmd: Command): Game {
-  const g: Game = { ...g0, commands: [...g0.commands, cmd], actions: [...g0.actions] };
+  const g: Game = { ...g0, commands: [...g0.commands, cmd], actions: [...g0.actions], crises: { ...g0.crises }, replies: { ...g0.replies } };
   switch (cmd.t) {
     case "pre":
       if (g.phase !== "preboard" || g.preBoard) fail("Förmötet är redan avgjort");
@@ -152,26 +154,31 @@ export function apply(g0: Game, cmd: Command): Game {
       const next = STOPS.find((d) => d > g.day)!;
       g.prevDay = g.day;
       g.day = next;
-      const o = outcomeOf(g)!;
-      if (next === 4 && o.mondayGap !== null && !g.monday) g.phase = "monday";
-      else if (next === 5 && o.needsWarning && !g.warning) g.phase = "warning";
-      else if (next === DEAL_DAY && !g.deal) g.phase = g.prediction2 ? "deal" : "predict2";
+      g.phase = pendingPhase(g);
       return g;
     }
-    case "monday": {
-      if (g.phase !== "monday") fail("Inget måndagsbeslut nu");
-      const o = outcomeOf(g)!;
-      const am = mondayAmounts(o.mondayGap ?? 0);
-      if (cmd.v === "privat" && am.privat === null) fail("Det privata sparandet räcker inte");
-      if (cmd.v === "flytta" && !am.flytta) fail("Att flytta förfallet räcker inte");
-      g.monday = cmd.v;
-      g.phase = "day";
+    case "crisis": {
+      if (g.phase !== "crisis" || cmd.day !== g.day) fail("Ingen kassakris nu");
+      const c = outcomeOf(g)!.crises.find((x) => x.day === g.day);
+      const opt = c?.options.find((o) => o.id === cmd.v);
+      if (!opt || !opt.available) fail("Alternativet går inte i dag");
+      g.crises[g.day] = cmd.v;
+      g.phase = pendingPhase(g);
+      return g;
+    }
+    case "reply": {
+      if (g.phase !== "request") fail("Ingen förfrågan nu");
+      const r = pendingRequest(g);
+      if (!r || r.id !== cmd.id) fail("Fel förfrågan");
+      if (cmd.v !== "ignorera" && !r.options.some((o) => o.id === cmd.v)) fail("Okänt svar");
+      g.replies[cmd.id] = cmd.v;
+      g.phase = pendingPhase(g);
       return g;
     }
     case "warning":
       if (g.phase !== "warning") fail("Ingen varning nu");
       g.warning = cmd.v;
-      g.phase = "day";
+      g.phase = pendingPhase(g);
       return g;
     case "predict2":
       if (g.phase !== "predict2") fail("Inte förutsägelse nu");
@@ -184,10 +191,27 @@ export function apply(g0: Game, cmd: Command): Game {
       const opt = TRACKS[g.track].deal.options(o.week1).find((x) => x.id === cmd.v);
       if (!opt || !opt.available) fail("Alternativet är inte tillgängligt");
       g.deal = cmd.v;
-      g.phase = "day";
+      g.phase = pendingPhase(g);
       return g;
     }
   }
+}
+
+/** Den förfrågan som väntar på svar i dag, om någon. */
+export function pendingRequest(g: Game) {
+  const o = outcomeOf(g);
+  if (!o) return undefined;
+  return o.requests.find((r) => r.day === g.day && g.replies[r.id] === undefined);
+}
+
+/** Vad som väntar den dag spelaren befinner sig på: kris på morgonen, sedan förfrågningar, varning och möte. */
+export function pendingPhase(g: Game): Phase {
+  const o = outcomeOf(g)!;
+  if (o.crises.some((c) => c.day === g.day) && g.crises[g.day] === undefined) return "crisis";
+  if (pendingRequest(g)) return "request";
+  if (g.day === 5 && o.needsWarning && !g.warning) return "warning";
+  if (g.day === DEAL_DAY && !g.deal) return g.prediction2 ? "deal" : "predict2";
+  return "day";
 }
 
 /** Vilket steg spelaren är på före blocken: blocken slutar automatiskt när alla tre är använda. */
@@ -231,13 +255,17 @@ export function rewindPoints(g: Game): { label: string; keep: number }[] {
   const idx = (t: Command["t"]) => g.commands.findIndex((c) => c.t === t);
   const p1 = idx("predict1");
   if (p1 >= 0) out.push({ label: "Klockan 16 på torsdagen", keep: p1 + 1 });
-  const m = idx("monday");
-  if (m >= 0) out.push({ label: "Måndagens förfall", keep: m });
-  const w = idx("warning");
-  if (w >= 0) out.push({ label: "Tisdagens samtal", keep: w });
-  const p2 = idx("predict2");
-  if (p2 >= 0) out.push({ label: "Fredagens möte", keep: p2 + 1 });
+  g.commands.forEach((c, i) => {
+    if (c.t === "crisis") out.push({ label: `Kassan dag ${c.day}`, keep: i });
+    if (c.t === "reply" && c.v !== "ignorera") out.push({ label: `Svaret till ${requestFrom(g, c.id)}`, keep: i });
+    if (c.t === "warning") out.push({ label: "Tisdagens samtal", keep: i });
+    if (c.t === "predict2") out.push({ label: "Fredagens möte", keep: i + 1 });
+  });
   return out;
+}
+
+function requestFrom(g: Game, id: string): string {
+  return outcomeOf(g)?.requests.find((r) => r.id === id)?.from ?? id;
 }
 
 export function weekendStop(day: number): boolean {

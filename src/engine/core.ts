@@ -43,6 +43,7 @@ export interface CashEvent {
   cause?: string; // id för beslutet eller händelsen som skapade posten
   known?: number; // dag då grundaren får veta om posten (standard: dagen beslutet fattades)
   expectedDay?: number; // dag grundaren tror att posten infaller, tills den blir känd
+  voided?: number; // dag då posten ersattes av en annan, t.ex. vid anstånd. Räknas inte i saldot.
 }
 
 export interface DayBalance {
@@ -61,7 +62,7 @@ export function projectBalance(start: Ore, events: CashEvent[], horizon: number)
   const out: DayBalance[] = [];
   let bal = start;
   for (let d = 0; d <= horizon; d++) {
-    for (const e of sortEvents(events)) if (e.day === d) bal += e.amount;
+    for (const e of sortEvents(events)) if (e.day === d && e.voided === undefined) bal += e.amount;
     out.push({ day: d, balance: bal });
   }
   return out;
@@ -115,4 +116,20 @@ export function preferenceSplit(proceeds: Ore, prefAmount: Ore, sharePpm: number
   const asShare = Math.floor((proceeds * sharePpm) / PPM);
   const investor = Math.min(proceeds, Math.max(prefAmount, asShare));
   return { investor, others: proceeds - investor };
+}
+
+/** Ränta i hela öre: belopp × årsränta × dagar / 365, avrundat nedåt. Räntan anges i ppm (10 % = 100 000). */
+export function interest(amount: Ore, ratePpm: number, days: number): Ore {
+  return Math.floor((Math.abs(amount) * ratePpm * days) / (PPM * 365));
+}
+
+/** Avgift som andel i ppm, avrundad uppåt till hela kronor. */
+export function feeOf(amount: Ore, ratePpm: number): Ore {
+  return Math.ceil((Math.abs(amount) * ratePpm) / PPM / 100) * 100;
+}
+
+/** Avrunda uppåt till närmaste steg i kronor. */
+export function roundUpKr(ore: Ore, stepKr: number): Ore {
+  const step = stepKr * 100;
+  return Math.ceil(ore / step) * step;
 }
