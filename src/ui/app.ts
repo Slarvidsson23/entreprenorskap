@@ -18,8 +18,9 @@ import {
   newGame, step, blocksFor, replay, replayPartial, choicesOf, toSave, outcomeOf, rewind, rewindPoints, pendingRequest, summarize, type ChapterSummary, STOPS, SAVE_VERSION, validateSave, type Command, type Game, type SaveFile,
 } from "../engine/campaign";
 import { Store, newId, KEY, type Slot } from "./storage";
-import { termsIn } from "./glossary";
+import { termsIn, GLOSSARY, SCENE_TERMS, type Term } from "./glossary";
 import { roleView, roleClick, roleSubmit, startRole, resumeRole, hasSavedRole } from "./roleplay";
+import { exerciseView, exerciseClick, exerciseSubmit, exerciseInput, inExercise, openList, openGuided, openHandledare, openPerspectives, openTask } from "./exercises";
 import type { Board, Home, Mandate, Offer, Outcome, PreBoard, Prediction, Prediction2, ProfileId, LifeId, TrackId, CrisisChoice, WarningChoice, DealChoice, PersonKey } from "../engine/types";
 
 // ---------------- Tillstånd och lagring ----------------
@@ -162,6 +163,16 @@ function choiceBtn(attr: string, value: string, label: string, cost: string, dis
 // ---------------- Rendering ----------------
 
 function render() {
+  if (inExercise()) {
+    $("#clock").textContent = "Övning · påverkar inte säsongen";
+    $("#savestate").innerHTML = game ? `<span class="slot-name">${esc(slot.name)}</span> väntar` : "";
+    document.body.dataset.stage = "ovning";
+    $("#story").innerHTML = exerciseView();
+    $("#side").innerHTML = "";
+    $("#savebox").innerHTML = "";
+    addGlossary("ovning");
+    return;
+  }
   if (roleMode) {
     $("#clock").textContent = "Rollövning · medicinteknik, kapitel 3";
     $("#savestate").innerHTML = "";
@@ -191,17 +202,20 @@ function render() {
   drawCharts();
 }
 
-/** Ord som påverkar beslutet förklaras där de står: en kort ordlista under scenrubriken. */
+/** Ord som påverkar beslutet förklaras där de står: scenens nyckelbegrepp först, sedan andra ord i texten. */
 function addGlossary(phase: string) {
-  if ((!game && phase !== "roll") || phase === "end") return;
+  if (!game && phase !== "roll" && phase !== "ovning") return;
   const story = document.getElementById("story")!;
-  const found = termsIn(story.textContent ?? "").slice(0, 5);
+  const scene = SCENE_TERMS[phase] ?? [];
+  const keyTerms = scene.map((x) => ({ g: GLOSSARY.find((g) => g.term === x.term), here: x.here })).filter((x) => x.g) as { g: Term; here: string }[];
+  const extra = termsIn(story.textContent ?? "").filter((g) => !keyTerms.some((k) => k.g.term === g.term)).map((g) => ({ g, here: "" }));
+  const found = [...keyTerms, ...extra].slice(0, 5);
   if (!found.length) return;
   const h = story.querySelector("h2");
   const box = document.createElement("details");
   box.className = "gloss";
-  box.innerHTML = `<summary>Ord i det här beslutet (${found.length})</summary><dl>${found.map((g) => `<dt>${esc(g.term)}</dt><dd>${esc(g.text)}</dd>`).join("")}</dl>`;
-  const after = story.querySelector(".jump-row") ?? h;
+  box.innerHTML = `<summary>Ord i det här beslutet (${found.length})</summary><dl>${found.map(({ g, here }) => `<dt>${esc(g.term)}</dt><dd><b>Betyder:</b> ${esc(g.text)}${here ? `<br><b>Här:</b> ${esc(here)}` : ""}${g.you ? `<br><b>För dig:</b> ${esc(g.you)}` : ""}</dd>`).join("")}</dl>`;
+  const after = story.querySelector(".jump-row") ?? story.querySelector(".persp-row") ?? h;
   after?.insertAdjacentElement("afterend", box);
 }
 
@@ -281,6 +295,8 @@ const VIEWS: Record<Game["phase"] | "start", () => string> = {
       ${older.map((x) => `<li><span>${esc(x.name)}${x.savedAt ? ` <span class="small">· ${esc(when(x.savedAt))}</span>` : ""}</span> <button class="small-btn" data-open="${esc(x.id)}">Öppna</button></li>`).join("")}</ul>
       <p class="small">Ett genomspel hamnar här när du börjar om, spelar om eller läser in ett annat. De tolv senaste sparas.</p></details>` : ""}
     <details class="import"><summary>Läs in sparfil</summary>${importFields("start")}</details>
+    <div class="note role-card guided-card"><p><b>Första gången? Prova ett guidat kundbeslut.</b> Cirka 25 minuter. Du lär dig läsa situationen: vem som bestämmer, vad som finns på kontot och vad du vet och inte vet. Sedan formulerar du ditt eget besked till Petra och får återkoppling. Till sist löser du en ny situation i ett annat bolag utan stöd.</p>
+      <div class="row"><button class="primary" data-act="ex-guided">Börja den guidade starten</button><button data-act="ex-list">Alla övningar</button><button class="ghost" data-act="ex-handledare">För handledare</button></div></div>
     <div class="note role-card"><p><b>Rollövning: Pengar, kontroll och nästa bevis.</b> Ett fristående möte på cirka 15 minuter. Spela grundaren eller investeraren, ensam eller två på samma skärm, eller följ mötet som affärsängel, medinvesterare, innovationsstöd, styrelseledamot eller erfaren företagsledare. Säsongen påverkas inte.</p>
       <div class="row"><button data-act="role-start">Börja rollövningen</button>${hasSavedRole() ? `<button class="ghost" data-act="role-resume">Fortsätt rollövningen</button>` : ""}</div></div>
     <fieldset class="tracks"><legend>Välj bolag</legend>
@@ -310,6 +326,7 @@ const VIEWS: Record<Game["phase"] | "start", () => string> = {
       <p class="lead">${esc(info.theme)}</p>
       ${game!.carry ? carriedBox() : `<p class="profile-line">${esc(PROFILES[game!.profile].line)} ${esc(LIFE[game!.life].line)}</p>`}
       ${p(t.opening.slice(1))}
+      ${situationMap()}
       <h3>Du hinner en sak innan mötet</h3>
       <div class="choices">${(Object.keys(PREBOARD) as PreBoard[]).map((k) => choiceBtn("pre", k, k === "specialist" ? `Fråga ${t.specialist.name} hur läget ser ut` : PREBOARD[k].label, PREBOARD[k].cost)).join("")}</div>`;
   },
@@ -340,10 +357,14 @@ const VIEWS: Record<Game["phase"] | "start", () => string> = {
     const payment = `Att ${lc(inflow.label)} kommer ${dayLabel(inflow.day)}`;
     return `${blockLog()}<h2 tabindex="-1">Skriv ner vad du tror</h2>${p(PREDICTION_INTRO)}
       <form id="pred1">
+      ${radios("lean", "Vilket besked lutar du åt just nu? Förutsägelsen gäller det beskedet.", (["A", "B", "C"] as Offer[]).map((k) => [k, t.offers[k].label] as [string, string])).replace(/ required>/g, ">")}
       ${radios("cash", "Räcker kassan till alla förfall den närmaste veckan?", [["aldrig", "Ja, hela veckan"], ["tidigt", "Nej, inte till måndagens förfall"], ["senare", "Nej, men det tar slut senare i veckan"]])}
       ${radios("counterpart", `Vad gör ${t.motpart.name} inom en vecka?`, [["hela", "Binder sig till hela nästa steg med oss"], ["mindre", "Går med på ett mindre steg"], ["vantar", "Väntar på bättre underlag"], ["annan", "Går vidare med någon annan"]])}
       ${radios("assumption", "Vilket antagande är mest osäkert?", [["ext", t.extAssumption], ["betalning", payment], ["hemma", "Att hämtningen löser sig"], ["inget", "Inget av dem, planen håller"]])}
       ${confidence()}
+      <p class="small">Säkerhet: 70 procent betyder att ungefär sju av tio sådana bedömningar skulle stämma. Är du osäker, välj det troligaste och sätt en låg siffra.</p>
+      <label for="pred-missing" class="small">Otillräckligt underlag? Vilken uppgift saknar du? (frivilligt, sparas bara här)</label>
+      <textarea id="pred-missing" name="missing" rows="2"></textarea>
       <div class="row"><button class="primary" type="submit">Spara förutsägelsen</button></div></form>`;
   },
 
@@ -353,6 +374,7 @@ const VIEWS: Record<Game["phase"] | "start", () => string> = {
     const offer = (o: Offer) => `<label class="card"><input type="radio" name="offer" value="${o}" required>
       <span class="t-name">${esc(t.offers[o].label)}</span><span class="t-tag">${esc(t.offers[o].detail)}</span><span class="t-teaser"><b>Blir bindande:</b> ${esc(t.offers[o].binds)}</span></label>`;
     return `<h2 tabindex="-1">${esc(t.motpart.name)} behöver besked nu</h2>
+      <p class="persp-row"><button class="small-btn" data-act="perspective">Byt perspektiv: investerare, ordförande, stödaktör eller coach</button></p>
       <p>Klockan är 16.00. ${esc(t.specialist.name)} väntar på att få veta vad som gäller. ${esc(t.afterFour)}</p>
       <form id="decide">
       <fieldset class="offers"><legend>Ditt besked till ${esc(t.motpart.name)}</legend>${(["A", "B", "C"] as Offer[]).map(offer).join("")}</fieldset>
@@ -415,6 +437,7 @@ const VIEWS: Record<Game["phase"] | "start", () => string> = {
     const o = outcomeOf(game!)!;
     const opts = t.deal.options(o.week1);
     return `<h2 tabindex="-1">${esc(t.deal.title)}</h2>${p(t.deal.intro(o.week1))}
+      <p class="persp-row"><button class="small-btn" data-act="perspective">Byt perspektiv: investerare, ordförande, stödaktör eller coach</button></p>
       ${dealComparison()}
       <form id="deal"><fieldset class="offers"><legend>Ditt besked på mötet</legend>
       ${opts.map((x) => `<label class="card ${x.available ? "" : "closed"}"><input type="radio" name="deal" value="${x.id}" required ${x.available ? "" : "disabled"}>
@@ -436,12 +459,48 @@ function dealComparison(): string {
   const money = (v: Ore) => (v === 0 ? "±0 kr" : formatKr(v, { sign: true }));
   const label = (id: string) => opts.find((x) => x.id === id)!.label;
   return `<section class="compare" aria-labelledby="h-compare"><h3 id="h-compare">Alternativen sida vid sida</h3>
-    <p class="small">Pengar räknas mot att tacka nej, med det du vet i dag: inbetalningar, fordringar på förfallodagen, återkommande poster, lån och nästa kapitels avtalade flöden. Dag 8 är i dag.</p>
+    <ol class="reading"><li><b>Vad händer med kontanterna?</b> Kolumnerna med kronor. Jämförelsen är att tacka nej: ±0 kr. +50 000 kr betyder 50 000 kr mer på kontot den dagen än om du tackar nej.</li>
+      <li><b>Vad blir bindande?</b> Det du lovar i gengäld, och hur länge.</li>
+      <li><b>Vem får besluta?</b> Vem som bestämmer efter avtalet, och vem som avgör nu.</li></ol>
+    <p class="small">Pengar räknas med det du vet i dag, dag 8: inbetalningar, fordringar på förfallodagen, återkommande poster, lån och nästa kapitels avtalade flöden. Om ${esc(t.deal.who.name.split(" ")[0])} säger nej till ett motbud blir det som att tacka nej, och relationen kan påverkas.</p>
     <div class="scroll"><table class="stack compare-table"><thead><tr><th>Alternativ</th><th class="num">Till dag 14</th><th class="num">30 dagar</th><th class="num">60 dagar</th><th class="num">90 dagar</th><th>Binder bolaget</th><th>Vem bestämmer sedan</th></tr></thead><tbody>
     ${pv.map((x) => `<tr><td><b>${esc(lc(label(x.id)).replace(/^./, (c) => c.toUpperCase()))}</b><br><span class="small">${esc(x.decides)}</span></td>
       ${x.cash ? [x.cash.until14, x.cash.d30, x.cash.d60, x.cash.d90].map((v) => `<td class="num">${money(v)}</td>`).join("") : `<td colspan="4">Beror på svaret. Om ${esc(t.deal.who.name.split(" ")[0])} säger ja liknar det första alternativet, med villkoren i motbudet.</td>`}
       <td>${x.commitments.length ? x.commitments.map(esc).join(" ") : "Inget nytt."}</td><td>${esc(x.control)}</td></tr>`).join("")}
     </tbody></table></div></section>`;
+}
+
+/** Vem är vem i kapitlet: du, teamet, den som ska ha besked, den som kan godkänna köpet och styrelsen. */
+function situationMap(): string {
+  const t = T();
+  const rows: [string, string][] = [
+    ["Du", `grundare och vd${game!.profile === "forskare" ? ", med resultatet från din forskning" : ""}`],
+    ["Teamet", `${t.specialist.name}, ${t.specialist.role}`],
+    [`Ska ha besked klockan 16`, `${t.motpart.name}, ${t.motpart.role}`],
+    ["Fredagens möte", `${t.deal.who.name}, ${t.deal.who.role}. Det är den personen som kan säga ja till nästa steg.`],
+    ["Styrelsen", "Hedvig Marklund, ordförande. Hon kan ge dig mandat och lån till ett glapp."],
+  ];
+  return `<section class="map" aria-labelledby="h-map"><h3 id="h-map">Vem är vem</h3><dl class="map-list">${rows.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl></section>`;
+}
+
+/** Det ett annat perspektiv får veta om läget: kassan i dag, det grundaren vet och det som ligger på bordet. */
+function perspectiveContext(): import("../engine/exercises").PerspectiveContext {
+  const g = game!;
+  const t = T();
+  const o = outcomeOf(g);
+  const today = g.phase === "deal" ? DEAL_DAY : 0;
+  const cash = o ? projectBalance(o.start, knownEvents(o, today), today)[today].balance : OP().start;
+  const facts = g.phase === "deal" && o ? [...t.deal.intro(o.week1), ...knownList(o)] : FACTS(OP());
+  const options = g.phase === "deal" && o
+    ? t.deal.options(o.week1).filter((x) => x.available).map((x) => `${x.label}. ${x.detail} Binder: ${x.binds}`)
+    : (["A", "B", "C"] as Offer[]).map((k) => `${t.offers[k].label}. ${t.offers[k].detail}`);
+  return {
+    company: `${trackName(g.track)}, kapitel ${g.chapter}`,
+    situation: g.phase === "deal" ? `Fredag dag 8. ${t.deal.who.name}, ${t.deal.who.role}, lägger fram ett förslag.` : `Torsdag 15.55. ${t.motpart.name} behöver besked klockan 16.`,
+    cash,
+    facts,
+    options,
+  };
 }
 
 function clockOf(g: Game): string {
@@ -857,25 +916,44 @@ function reflectionSection(o: Outcome): string {
   </section>`;
 }
 
-/** Tre bedömningar som höll, med det som visar att de höll. */
+/**
+ * Lärandekvittot i fyra rader: det du visste, det du valde, hur utfallet påverkades och vad du kan pröva nu.
+ * Varje rad bygger på något spelet har registrerat, inte på en gissning om hur du tänkte.
+ */
 function learningReceipt(o: Outcome): string {
   const g = game!;
   const t = T();
   const s1 = g.prediction ? scorePrediction(g.prediction, o) : null;
-  const s2 = g.prediction2 ? scorePrediction2(g.track, g.prediction2, o) : null;
-  const strong: string[] = [];
   const p = o.promises.find((x) => x.to !== "Alex");
-  if (o.knowledge.prognos) strong.push("Du tog fram prognosen före styrelsemötet. Du visste vad som saknades på måndag.");
-  if (g.board === "tidig") strong.push("Du gav styrelsen besked i tid. Hedvig fick siffrorna innan hon behövde dem.");
-  if (p && p.status === "hållet") strong.push(`Du lovade ${t.motpart.name} det du kunde hålla, och höll det.`);
-  if (p && p.status === "omförhandlat") strong.push(`När planen sprack fick ${t.motpart.name} veta det innan det var för sent.`);
-  if (g.mandate === "grans") strong.push(`${t.specialist.name} fick ett mandat med gräns. ${cap(t.specialist.pron)} kunde agera utan dig.`);
-  if (s1?.assumption.hit) strong.push("Du pekade ut det antagande som faktiskt var osäkrast.");
-  if (s1?.cash.hit) strong.push("Du bedömde kassan rätt för den första veckan.");
-  if (s2?.cash14.hit) strong.push("Du bedömde kassan dag 14 rätt.");
-  if (o.crises.length && o.crises.every((c) => c.choice !== "paminnelse")) strong.push("Varje gång kassan inte räckte ringde du innan betalningen gick tillbaka.");
-  if (!strong.length) return "";
-  return `<div class="note receipt"><h4>Lärandekvitto</h4><ol>${strong.slice(0, 3).map((x) => `<li>${esc(x)}</li>`).join("")}</ol></div>`;
+  const known = knownList(o);
+  const reasonKey = `${slot.id}:${g.chapter}:skal`;
+  const reason = store.drafts()[reasonKey]?.y ?? "";
+  const offerLabel = g.offer ? t.offers[g.offer].label : "";
+  const decided = o.consequences.find((c) => c.cause === "offer");
+  const world = o.consequences.find((c) => c.cause === "world");
+  const lines: string[] = [];
+  lines.push(`<b>Du visste</b> ${esc(known.length ? lc(known[0]) : "bara det alla visste klockan 16")}.`);
+  lines.push(`<b>Du valde</b> ${esc(lc(offerLabel))}${g.mandate === "grans" ? `, och ${esc(t.specialist.name)} fick mandat med gräns` : g.mandate === "fritt" ? `, och ${esc(t.specialist.name)} fick fria händer` : ""}${reason ? `. Du skrev: ”${esc(reason)}”` : ""}.`);
+  const effect: string[] = [];
+  if (decided) effect.push(decided.text);
+  if (p) effect.push(p.status === "hållet" ? `Löftet till ${p.to} hölls.` : p.status === "omförhandlat" ? `Löftet till ${p.to} omförhandlades innan det brast.` : p.status === "brutet" ? `Löftet till ${p.to} brast.` : "");
+  effect.push(world ? `Från omvärlden: ${world.text}` : o.world.extOk ? `Från omvärlden: ${t.extOkText}` : `Från omvärlden: ${t.extBadText}`);
+  if (o.world.paymentLate) effect.push("Den planerade inbetalningen kom sent. Det kom också från omvärlden.");
+  lines.push(`<b>Så påverkades utfallet.</b> ${esc(effect.filter(Boolean).join(" "))}`);
+  // Vad som är värt att öva, utifrån det som registrerats.
+  const tryTask = s1 && !s1.cash.hit ? "g6-overforing" : p?.status === "brutet" ? "g5-utfall" : o.crises.length ? "g2-kassa" : "testlogg";
+  const tryText = { "g6-overforing": "Pröva nu att räkna kassan i ett annat bolag, där råvaran betalas före leveransen.", "g5-utfall": "Pröva nu att skilja på vad ditt beslut orsakade och vad som kom från omvärlden, i ett nytt läge.", "g2-kassa": "Pröva nu att skilja på en faktura som skickats och en betalning som kommit in.", testlogg: "Pröva nu att skriva ett test med ett kriterium du bestämmer innan du ser utfallet." }[tryTask];
+  lines.push(`<b>Pröva nu.</b> ${esc(tryText!)} <button class="small-btn" data-act="ex-task" data-id="${tryTask}">Öppna övningen</button>`);
+  // Delen av skälet som stöds av det du visste.
+  let support = "";
+  if (reason) {
+    const words = reason.toLowerCase().split(/[^a-zåäö0-9]+/).filter((w) => w.length > 4);
+    const hit = known.find((k) => words.some((w) => k.toLowerCase().includes(w)));
+    support = hit ? `Det du skrev bygger på något du visste: ”${hit}”.` : "Det du skrev bygger inte på något spelet visar att du hade kontrollerat. Det kan ändå ha varit rimligt, men det var ett antagande.";
+  }
+  return `<div class="note receipt"><h4>Lärandekvitto</h4>
+    ${reason ? "" : `<form id="reason-form"><label for="reason-y">Innan du läser vidare: skriv ”Jag valde X därför att Y”.</label><textarea id="reason-y" name="y" rows="2" placeholder="Jag valde … därför att …"></textarea><div class="row"><button type="submit">Spara</button><span class="small">Sparas bara i den här webbläsaren och påverkar inte kassan.</span></div></form>`}
+    <ol>${lines.map((x) => `<li>${x}</li>`).join("")}</ol>${support ? `<p class="small">${esc(support)}</p>` : ""}</div>`;
 }
 
 /** Ett omspel bredvid sitt original: samma omvärld, ett annat beslut. */
@@ -1092,6 +1170,34 @@ document.addEventListener("click", (ev) => {
       return;
     }
   }
+  if (inExercise()) {
+    const res = exerciseClick(el);
+    if (res) {
+      render();
+      focusTop();
+    }
+    return;
+  }
+  if (d.act === "ex-task" && d.id) {
+    openTask(d.id);
+    render();
+    focusTop();
+    return;
+  }
+  if (d.act === "ex-guided" || d.act === "ex-list" || d.act === "ex-handledare") {
+    if (d.act === "ex-guided") openGuided();
+    else if (d.act === "ex-list") openList();
+    else openHandledare();
+    render();
+    focusTop();
+    return;
+  }
+  if (d.act === "perspective" && game) {
+    openPerspectives(perspectiveContext(), true);
+    render();
+    focusTop();
+    return;
+  }
   if (d.act === "role-start" || d.act === "role-resume") {
     if (d.act === "role-start" || !resumeRole()) startRole(newSeed());
     roleMode = true;
@@ -1267,6 +1373,8 @@ document.addEventListener("change", (ev) => {
 
 document.addEventListener("input", (ev) => {
   const el = ev.target as HTMLElement;
+  const exf = el.closest?.("form#ex-form, form#ex-persp") as HTMLFormElement | null;
+  if (exf) exerciseInput(exf);
   if (el.id === "comment") {
     const s = document.getElementById("survey") as HTMLFormElement | null;
     if (s) saveDraft(s);
@@ -1287,6 +1395,20 @@ window.addEventListener("storage", (ev) => {
 document.addEventListener("submit", (ev) => {
   const f = ev.target as HTMLFormElement;
   ev.preventDefault();
+  if (f.id === "reason-form" && game) {
+    const y = String(new FormData(f).get("y") ?? "").trim().slice(0, 500);
+    if (y) store.setDraft(`${slot.id}:${game.chapter}:skal`, { y });
+    render();
+    return;
+  }
+  if (inExercise()) {
+    if (exerciseSubmit(f)) {
+      render();
+      focusTop();
+      document.getElementById("h-res")?.scrollIntoView({ block: "start" });
+    }
+    return;
+  }
   if (roleMode) {
     if (roleSubmit(f)) {
       render();
@@ -1297,6 +1419,11 @@ document.addEventListener("submit", (ev) => {
   const dk = draftKey(f.id);
   if (dk) store.setDraft(dk, null);
   const fd = new FormData(f);
+  if (f.id === "pred1" && game) {
+    // Det preliminära beskedet och den saknade uppgiften sparas för reflektionen, utan att påverka spelet.
+    const lean = String(fd.get("lean") ?? ""), missing = String(fd.get("missing") ?? "").slice(0, 500);
+    if (lean || missing) store.setDraft(`${slot.id}:${game.chapter}:pred1-extra`, { lean, missing });
+  }
   if (f.id === "pred1") {
     run({ t: "predict1", v: { cash: fd.get("cash") as Prediction["cash"], counterpart: fd.get("counterpart") as Prediction["counterpart"], assumption: fd.get("assumption") as Prediction["assumption"], confidence: Number(fd.get("confidence")) } });
   } else if (f.id === "decide") {
