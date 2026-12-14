@@ -21,6 +21,9 @@ Entreprenörskapslyftet är ett webbaserat textdrama på svenska för vuxna som 
 - Förfallodagar för fordringar och lån ska ligga på vardagar även efter dag 14. Testerna kontrollerar det.
 - **Fordringar och lån är objekt med stabilt id** (`Receivable.id`, `Debt.id`). Betalningen är en kassapost med `ref` till objektet. En såld faktura ersätter sin betalning (`voided`), och ett lån räknas som obetalt tills återbetalningen faktiskt är gjord (`outstandingDebts`, `debtDueDay`). Skapa dem alltid via `c.receivable()` och `c.debt()`.
 - **En kalender**: `src/engine/calendar.ts` ger säsongsvecka, klockslag och Hedvigs frånvaro per kapitel. Skriv inga veckor eller dagar för hand i vyerna.
+- **Innehållsversioner** (`src/engine/version.ts`): en ny scen som kan stoppa spelet får `since` med den innehållsversion den infördes i, så att äldre sparfiler spelas upp med sina egna regler. Lägg till en ny version i `CONTENTS` och nya fixturer när innehållet ändras. Se `docs/sparfil.md`.
+- **Fredagens möte** visas sida vid sida (`src/engine/compare.ts`): pengar till dag 14 och 30/60/90 dagar mot att avstå, åtaganden och beslutsrätt. Ge alternativ som ändrar vem som bestämmer ett `control`-fält. Återkommande intäkter och kostnader läggs med `c.recurring()`, men bara i kapitel 4 eller när nästa kapitel inte redan räknar med flödet i `baseFor`.
+- **Rollövningen** (`src/engine/roleplay.ts`, `src/ui/roleplay.ts`, `docs/rollovning.md`) är fristående och rör inte säsongens sparfil.
 - **Lagringen** ligger i `src/ui/storage.ts`: ett aktivt genomspel med id och revision, ett arkiv med de tolv senaste och utkast till formulär. Allt som ersätter ett genomspel ska gå via `replaceWith()`/`confirmReplace()` i `app.ts` så att det gamla hamnar i arkivet. Sparfiler från publicerade versioner ligger i `tests/fixtures/` och ska fortsätta gå att spela upp; ändra dem aldrig.
 
 ## Arbetssätt

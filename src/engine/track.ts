@@ -29,6 +29,8 @@ export interface Ctx {
   promise(to: string, text: string): PromiseRecord;
   settle(p: PromiseRecord, status: PromiseRecord["status"]): void;
   receivable(label: string, amount: Ore, due: number): void;
+  /** En post som återkommer varje månad (28 dagar), med första förfallet `firstDay`. Positiv för intäkter. */
+  recurring(label: string, perMonth: Ore, firstDay: number, months: number, cause?: string): void;
   debt(label: string, amount: Ore, due: number, lender?: "hedvig" | "privat" | "almi" | "bank"): void;
   medal(name: string): void;
   proof(text: string): void;
@@ -37,6 +39,8 @@ export interface Ctx {
   move(m: CounterpartMove): void;
   flag(name: string): void;
   hasFlag(name: string): boolean;
+  /** Alla flaggor just nu, för följder som bär ett värde i flaggans namn. */
+  ctxFlags(): string[];
   /** Kreditera en fordran som ännu inte är betald. Returnerar false om den inte finns. */
   dropReceivable(label: string): boolean;
   chapter: number;
@@ -66,6 +70,8 @@ export interface DealOption {
   binds: string;
   available: boolean;
   why?: string;
+  /** Vem som bestämmer vad efter beslutet: styrelseplats, veto, ensamrätt, borgen, informationsrätt. */
+  control?: string;
 }
 
 export interface DealDef {
@@ -74,6 +80,8 @@ export interface DealDef {
   intro(o: WeekSummary): string[];
   options(o: WeekSummary): DealOption[];
   counterAccepted(o: WeekSummary): boolean;
+  /** Frågan i förutsägelse 2 när alternativ B inte är ett motbud. Svaret jämförs med counterAccepted. */
+  predict?: { question: string; yes: string; no: string };
   resolve(c: Ctx, choice: DealChoice, o: WeekSummary): void;
 }
 
@@ -85,6 +93,8 @@ export interface RequestDef {
   role: string;
   text: string[];
   options: { id: string; label: string; detail: string }[];
+  /** Innehållsversionen som scenen infördes i. Äldre sparfiler spelas upp utan den. */
+  since?: string;
   /** Visas förfrågan i den här omgången? Får bara bero på val och omvärld fram till `day`. */
   when(c: Ctx): boolean;
   /** Följder av svaret. `reply` är null om spelaren inte svarade. Följder dateras till `day` eller senare. */
