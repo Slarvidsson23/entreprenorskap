@@ -24,6 +24,7 @@ import type {
   CrisisRecord,
   Knowledge,
   Outcome,
+  Outlook,
   PersonKey,
   PreBoard,
   Prediction,
@@ -545,6 +546,7 @@ export function simulate(track: TrackId, profile: ProfileId, choices: Choices, s
     crises,
     debts,
     requests,
+    flags: [...flags].sort(),
     needsWarning: warn,
     week1: w1,
     dealAccepted,
@@ -613,4 +615,43 @@ export function scorePrediction2(track: TrackId, p: Prediction2, o: Outcome): Pr
   const counter = { predicted: p.counter, actual: actualCounter as Prediction2["counter"], hit: p.counter === actualCounter };
   const cash14 = { predicted: p.cash14, actual: actualCash, hit: p.cash14 === actualCash };
   return { counter, cash14, hits: [counter, cash14].filter((x) => x.hit).length, confidence: p.confidence };
+}
+
+export const OUTLOOK_DAY = LOAN_DUE;
+
+/** Månadens fasta kostnader efter dag 14. Digitalt beslutsstöd följer Teos beslut. */
+export function monthlyFixed(track: TrackId, flags: string[]): { label: string; amount: Ore }[] {
+  const E = TRACKS[track].econ;
+  let monday = { label: E.monday.label, amount: kr(E.monday.amount) };
+  if (E.monday.salary) {
+    // Grundaren 30 000 kr. Teo 21 000 kr på halvtid, 35 500 kr på 75 procent med påslag, 0 kr om han slutat.
+    const teo = flags.includes("teo-slutar") ? 0 : flags.includes("teo-75") ? 35500 : 21000;
+    monday = { label: teo === 0 ? "Grundarens lön med arbetsgivaravgift (Teo har slutat)" : "Löner med arbetsgivaravgifter", amount: Math.round(kr(30000 + teo) * 1.3142) };
+  }
+  return [monday, { label: E.running.label, amount: kr(E.running.amount) }];
+}
+
+/**
+ * Det grundaren kan räkna med efter spelets två veckor, om inget nytt händer:
+ * avtalade poster efter dag 14, fordringar som betalas i tid, lån som ska betalas tillbaka
+ * och nästa månads fasta kostnader (förfallet dag 4 och dag 7 kommer igen fyra veckor senare).
+ */
+export function outlook(track: TrackId, o: Outcome, until = OUTLOOK_DAY): Outlook {
+  const start = o.series[HORIZON].balance;
+  const lines: Outlook["lines"] = [];
+  for (const e of o.events) if (e.voided === undefined && e.day > HORIZON && e.day <= until) lines.push({ label: e.label.replace(/ \(försenad\)$/, ""), amount: e.amount, day: e.day, kind: "avtalat" });
+  for (const r of o.receivables) if (!r.sold && r.due <= until) lines.push({ label: r.label, amount: r.amount, day: r.due, kind: "fordran" });
+  for (const d of o.debts) if (d.due <= until) lines.push({ label: `Återbetalning: ${d.label}`, amount: -d.amount, day: d.due, kind: "lan" });
+  const fixed = monthlyFixed(track, o.flags);
+  for (const [i, f] of fixed.entries()) {
+    for (let day = (i === 0 ? 4 : 7) + 28; day <= until; day += 28) lines.push({ label: f.label, amount: -f.amount, day, kind: "fast" });
+  }
+  lines.sort((a, b) => a.day - b.day || a.amount - b.amount);
+  let bal = start;
+  let lowest = { day: HORIZON, balance: start };
+  for (const l of lines) {
+    bal += l.amount;
+    if (bal < lowest.balance) lowest = { day: l.day, balance: bal };
+  }
+  return { day: until, start, lines, end: bal, lowest };
 }
