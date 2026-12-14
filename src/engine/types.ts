@@ -8,6 +8,7 @@ export type ActionId = "motpart" | "genomgang" | "kontroll" | "alex" | "noor" | 
 export type Offer = "A" | "B" | "C";
 export type Mandate = "inget" | "grans" | "fritt";
 export type Home = "ringt" | "sms" | "inget";
+export type LifeId = "heltid" | "deltid" | "studier" | "omsorg";
 export type PersonKey = "hedvig" | "alex" | "motpart" | "specialist";
 export type CounterpartMove = "hela" | "mindre" | "vantar" | "annan";
 /** Sätt att lösa en dag då kassan inte räcker. */
@@ -41,6 +42,7 @@ export interface Choices {
   warning?: WarningChoice; // utelämnat: vänta (steg 1)
   deal?: DealChoice; // utelämnat: inget möte i vecka 2
   content?: string; // innehållsversion; utelämnat: senaste
+  life?: LifeId; // grundarens vardag; utelämnat: heltid
 }
 
 /** Läget efter vecka 1, som villkoren i fredagens möte bygger på. */

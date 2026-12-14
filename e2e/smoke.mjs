@@ -16,7 +16,7 @@ const wanted = (process.env.BROWSERS ?? "chromium").split(",").map((x) => x.trim
 async function axe(pg, where) {
   await pg.addScriptTag({ content: AXE });
   const res = await pg.evaluate(async () => {
-    const r = await window.axe.run(document, { runOnly: ["wcag2a", "wcag2aa", "wcag21aa"], rules: { "color-contrast": { enabled: false } } });
+    const r = await window.axe.run(document, { runOnly: ["wcag2a", "wcag2aa", "wcag21aa"], rules: { "color-contrast": { enabled: true } } });
     return r.violations.filter((v) => v.impact === "serious" || v.impact === "critical").map((v) => `${v.id}: ${v.nodes.length} st (${v.nodes[0]?.target?.join(" ")})`);
   });
   for (const v of res) fail(`axe ${where}: ${v}`);
@@ -48,6 +48,9 @@ async function chapter(pg, offer, axeTag) {
     const st = await stage(pg);
     if (st === "end") return;
     const over = await pg.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+    // Efter ett scenbyte ska fokus ligga på scenens rubrik, så att skärmläsaren börjar där.
+    const focus = await pg.evaluate(() => document.activeElement?.tagName ?? "");
+    if (focus !== "H2") fail(`${st}: fokus ligger på ${focus || "ingenting"} efter scenbytet, inte på rubriken`);
     if (over > 0) fail(`${st}: ${over} px utanför skärmen vid ${pg.viewportSize().width} px`);
     if (st === "day") await pg.click("[data-act=next]");
     else if (st === "crisis") await pg.click("[data-crisis]:not([disabled]) >> nth=0");
@@ -99,8 +102,27 @@ for (const [width, height] of [[320, 800], [640, 400], [844, 390], [1280, 800]])
   if (!(await other.locator(".conflict").count())) fail(`${tag}: flik B fick inget konfliktbesked`);
   await ctx.close();
 }
+// Bara tangentbord: från startsidan till förmötet.
+{
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const pg = await page(ctx, `${name} tangentbord`);
+  await pg.goto(PAGE);
+  let reached = false;
+  for (let i = 0; i < 40 && !reached; i++) {
+    await pg.keyboard.press("Tab");
+    reached = await pg.evaluate(() => document.activeElement?.dataset?.act === "begin");
+  }
+  if (!reached) fail(`${name}: knappen Börja en ny säsong går inte att nå med Tab`);
+  await pg.keyboard.press("Enter");
+  if ((await pg.evaluate(() => document.body.dataset.stage)) !== "preboard") fail(`${name}: Enter på Börja startade inte säsongen`);
+  if ((await pg.evaluate(() => document.activeElement?.tagName)) !== "H2") fail(`${name}: fokus hamnade inte på rubriken efter start`);
+  await pg.keyboard.press("Tab");
+  const first = await pg.evaluate(() => document.activeElement?.tagName);
+  if (first !== "BUTTON" && first !== "A" && first !== "SUMMARY" && first !== "INPUT") fail(`${name}: första Tab efter rubriken går till ${first}`);
+  await ctx.close();
+}
 // Rollövningen, ensam som grundare och som Liv, och två spelare.
-for (const [mode, role] of [["solo", "grundare"], ["solo", "liv"], ["solo", "styrelse"], ["par", "grundare"]]) {
+for (const [mode, role] of [["solo", "grundare"], ["solo", "liv"], ["solo", "angel"], ["solo", "medinvesterare"], ["solo", "innovationsstod"], ["solo", "styrelse"], ["solo", "ledare"], ["par", "grundare"]]) {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 800 } });
   const tag = `${name} rollövning ${mode} ${role}`;
   const pg = await page(ctx, tag);
@@ -111,6 +133,9 @@ for (const [mode, role] of [["solo", "grundare"], ["solo", "liv"], ["solo", "sty
   await pg.click("#rp-intro button[type=submit]");
   for (let i = 0; i < 60; i++) {
     const over = await pg.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+    // Efter ett scenbyte ska fokus ligga på scenens rubrik, så att skärmläsaren börjar där.
+    const focus = await pg.evaluate(() => document.activeElement?.tagName ?? "");
+    if (focus !== "H2") fail(`${st}: fokus ligger på ${focus || "ingenting"} efter scenbytet, inte på rubriken`);
     if (over > 0) fail(`${tag}: ${over} px utanför skärmen`);
     if (await pg.locator("#rp-final").count()) break;
     if (await pg.locator("[data-rp=taken]").count()) { await pg.click("[data-rp=taken]"); continue; }
@@ -120,6 +145,12 @@ for (const [mode, role] of [["solo", "grundare"], ["solo", "liv"], ["solo", "sty
     if (await pg.locator("#rp-assess").count()) {
       for (const n of ["uncertainty", "changer", "otherLimit"]) await pg.check(`input[name=${n}] >> nth=0`, { force: true });
       await pg.click("#rp-assess button[type=submit]");
+      continue;
+    }
+    if (await pg.locator("#rp-obs").count()) {
+      for (const fs of await pg.locator("#rp-obs fieldset").all()) await fs.locator("input").first().check({ force: true });
+      await pg.click("#rp-obs button[type=submit]");
+      if (!(await pg.locator("h3", { hasText: "Ditt beslut" }).count())) fail(`${tag}: ingen följd av rollens eget beslut`);
       continue;
     }
     if (await pg.locator("[data-rp-point]").count()) { await pg.click("[data-rp-point=etapper]"); continue; }

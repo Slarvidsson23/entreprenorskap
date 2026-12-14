@@ -238,8 +238,62 @@ export function termsFor(point: Point, deal: boolean): Terms {
   }
 }
 
+/** Ett beslut för en roll som inte förhandlar: ängeln, medinvesteraren, innovationsstödet, styrelsen och ledaren. */
+export interface ObserverDecision {
+  role: RoleId;
+  choice: string;
+  limit?: string; // styrelsen: beloppsgräns
+  report?: string; // styrelsen: rapportdag
+  review?: string; // styrelsen: villkor för omprövning
+}
+
+export const OBSERVER_CHOICES: Partial<Record<RoleId, { question: string; options: { id: string; label: string; detail: string }[] }>> = {
+  angel: {
+    question: "Vad gör du med dina 200 000 kr?",
+    options: [
+      { id: "nu", label: "Investera nu på samma villkor och introducera grundaren för klinikchefen", detail: "200 000 kr dag 14. Din introduktion kostar ditt anseende om teamet lovar mer än det håller." },
+      { id: "villkorat", label: "Reservera pengarna och gå in när utvärderingen klarar sitt kriterium", detail: "Pengarna kommer bara om testet håller. Bolaget vet inte förrän dag 45." },
+      { id: "avsta", label: "Avstå, och säg vad som skulle få dig att komma tillbaka", detail: "Ett oberoende resultat med samma protokoll. Priset kan ha gått upp då." },
+    ],
+  },
+  medinvesterare: {
+    question: "Hur fördelar du dina 50 000 spelkronor?",
+    options: [
+      { id: "allt", label: "Allt nu: 50 000 kr", detail: "Inget kvar till en följdinsats." },
+      { id: "halften", label: "Hälften nu, hälften sparat till nästa runda", detail: "25 000 kr nu. 25 000 kr väntar på ett följdbeslut." },
+      { id: "avsta", label: "Avstå nu och följ bolaget via rapporterna", detail: "Du behåller pengarna men får ingen rapport." },
+    ],
+  },
+  innovationsstod: {
+    question: "Vad erbjuder du teamet?",
+    options: [
+      { id: "finansiera", label: "Finansiera den kliniska utvärderingen med 40 000 kr i verifieringsmedel", detail: "Utbetalas mot redovisning efter testet. Ett negativt resultat är också ett resultat." },
+      { id: "hanvisa", label: "Hänvisa till Almi för ett lån", detail: "Almi lånar ut 200 000 kr mot personlig borgen. Besked om tre veckor." },
+      { id: "avvakta", label: "Avvakta med villkor: kom tillbaka med ett mätbart kriterium", detail: "Inga pengar nu. Teamet behöver skriva om testplanen." },
+    ],
+  },
+  styrelse: {
+    question: "Vilket beslut fattar styrelsen om avtalet?",
+    options: [],
+  },
+  ledare: {
+    question: "Hur ska arbetet fördelas de kommande 90 dagarna?",
+    options: [
+      { id: "mandat", label: "Amal får mandat över dokumentationen, upp till 50 000 kr", detail: "Hon beslutar själv. Du får en rapport varje fredag." },
+      { id: "projektledare", label: "Anlita en extern projektledare för 30 000 kr i månaden", detail: "Tre månader. Grundaren släpper den dagliga styrningen." },
+      { id: "behall", label: "Grundaren behåller besluten tills pengarna är på plats", detail: "Inga nya kostnader. Allt går via grundaren." },
+    ],
+  },
+};
+
+export const BOARD_LIMITS = [["50000", "50 000 kr"], ["100000", "100 000 kr"], ["200000", "200 000 kr"]] as const;
+export const BOARD_REPORTS = [["30", "Dag 30, på nästa styrelsemöte"], ["45", "Dag 45, när utvärderingen är klar"]] as const;
+export const BOARD_REVIEWS = [["utvardering", "Om utvärderingen inte klarar sitt kriterium"], ["kassa", "Om kassan understiger 300 000 kr"], ["inget", "Inget villkor för omprövning"]] as const;
+
 export interface Forward {
   events: { day: number; text: string; amount?: Ore }[];
+  personal: string[]; // det som gäller den egna rollen, inte bolaget
+  verdict: string; // en mening om hur rollens beslut föll ut
   cash: { day: number; balance: Ore }[];
   founders: number; // ppm efter 90 dagar
   rightUsed: string; // tillfället då en rättighet i avtalet används
@@ -247,8 +301,9 @@ export interface Forward {
   evaluationDone: boolean;
 }
 
-/** Spola fram 90 dagar: likviddag, styrelsemöte, budgetavvikelse och ett tillfälle då avtalet används. */
-export function forward(t: Terms, w: RoleWorld): Forward {
+/** Spola fram 90 dagar: likviddag, styrelsemöte, budgetavvikelse och ett tillfälle då avtalet används.
+ *  Med `obs` räknas också en annan rolls beslut in. */
+export function forward(t: Terms, w: RoleWorld, obs?: ObserverDecision): Forward {
   const events: Forward["events"] = [];
   let cash = START_CASH;
   const points: { day: number; balance: Ore }[] = [{ day: 0, balance: cash }];
@@ -319,6 +374,110 @@ export function forward(t: Terms, w: RoleWorld): Forward {
   }
   if (!rightUsed) rightUsed = t.deal ? "Ingen rättighet i avtalet behövde användas under 90 dagar." : "Utan avtal fanns inga rättigheter att använda. Din borgen är rättigheten som Almi har.";
 
+  const personal: string[] = [];
+  let verdict = "";
+  if (obs) {
+    const ch = obs.choice;
+    switch (obs.role) {
+      case "angel": {
+        if (ch === "nu") {
+          add(14, "Ester Berglund investerar 200 000 kr på samma villkor.", kr(200_000));
+          founders -= Math.round((200_000 * 1_000_000) / 7_700_000);
+          add(30, "Ester introducerar grundaren för klinikchefen i Region Uppsala.");
+          add(75, w.evalPasses ? "Klinikchefen vill pröva verktyget på två mottagningar." : "Klinikchefen vill vänta på ett nytt protokoll. Hon frågar Ester varför hon rekommenderade bolaget.");
+          personal.push(`Din andel: ${((200_000 / 7_700_000) * 100).toLocaleString("sv-SE", { maximumFractionDigits: 1 })} procent för 200 000 kr.`);
+          verdict = w.evalPasses ? "Pengarna och introduktionen kom när de behövdes. Testet höll." : "Du gick in före beviset. Introduktionen kostade dig anseende hos klinikchefen.";
+        } else if (ch === "villkorat") {
+          if (w.evalPasses) {
+            add(52, "Utvärderingen höll. Ester investerar 200 000 kr.", kr(200_000));
+            founders -= Math.round((200_000 * 1_000_000) / 7_700_000);
+            verdict = "Du fick beviset innan du betalade. Bolaget fick vänta på pengarna i sju veckor.";
+          } else {
+            add(45, "Utvärderingen höll inte. Esters reserverade pengar går inte in.");
+            verdict = "Villkoret skyddade dina pengar. Bolaget fick klara sig utan dem.";
+          }
+          personal.push("Dina 200 000 kr var bundna fram till dag 45.");
+        } else {
+          add(60, w.evalPasses ? "Ester hör av sig. Med det nya resultatet vill hon investera, men till en högre värdering." : "Ester väntar fortfarande på ett oberoende resultat.");
+          verdict = w.evalPasses ? "Du väntade och betalar mer för samma andel." : "Du avstod och slapp ett test som inte höll.";
+          personal.push("Inga pengar bundna. Ingen insyn.");
+        }
+        break;
+      }
+      case "medinvesterare": {
+        const now = ch === "allt" ? 50_000 : ch === "halften" ? 25_000 : 0;
+        if (now) add(14, `Du investerar ${formatKr(kr(now))}.`, kr(now));
+        const share = (now / (7_500_000 + now)) * 100;
+        if (now) personal.push(`Din andel: ${share.toLocaleString("sv-SE", { maximumFractionDigits: 2 })} procent. Du får månadsrapporten.`);
+        const low = !w.evalPasses;
+        if (low) {
+          if (t.vetoRound) add(80, "Syndikatet stoppar en ny runda till lägre värdering. Bolaget behöver låna i stället.");
+          personal.push(
+            ch === "halften"
+              ? t.vetoRound ? "Din sparade följdinsats på 25 000 kr väntar. Rundan blev stoppad av syndikatet, inte av dig." : "En ny runda till lägre värdering. Du kan följa med med dina sparade 25 000 kr och behålla din andel."
+              : ch === "allt" ? "En ny runda till lägre värdering. Du har inget kvar att följa med, och din andel späds ut." : "Du kan gå in i den nya rundan till det lägre priset.",
+          );
+        } else {
+          personal.push(ch === "halften" ? "Nästa runda sker till högre värdering. Dina sparade 25 000 kr köper en mindre andel än de första." : ch === "allt" ? "Nästa runda sker till högre värdering. Hela din insats gick in till det lägre priset." : "Du står utanför. Nästa runda är dyrare.");
+        }
+        verdict = `Exponering: ${formatKr(kr(now))} insatt, ${formatKr(kr(50_000 - now))} kvar.`;
+        break;
+      }
+      case "innovationsstod": {
+        if (ch === "finansiera") {
+          add(60, "Testet är redovisat. Verifieringsmedlen betalas ut.", kr(40_000));
+          verdict = w.evalPasses
+            ? "Stödet betalade ett test som höll. Nästa finansiär kan läsa protokollet."
+            : "Testet höll inte, men svaret kom dag 45 i stället för efter en hel runda. Stödet sparade teamet veckor och pengar.";
+        } else if (ch === "hanvisa") {
+          if (!t.deal) verdict = "Hänvisningen till Almi blev bolagets finansiering. Grundaren gick i borgen.";
+          else {
+            add(35, "Almi hör av sig. Lånet behövs inte längre.");
+            verdict = "Hänvisningen behövdes inte, eftersom syndikatet gick in.";
+          }
+        } else {
+          add(28, "Teamet skickar en ny testplan med ett mätbart kriterium: minst sju av tio patienter förbättras på en validerad skala.");
+          verdict = "Ditt villkor gjorde testet bättre, men det kostade två veckor.";
+        }
+        break;
+      }
+      case "styrelse": {
+        const limit = Number(obs.limit ?? 100000);
+        if (w.overrun) {
+          if (limit < 60_000) add(43, "Avvikelsen på 60 000 kr är över vd:s gräns. Konstruktionsbyrån pausar i en vecka medan styrelsen beslutar.");
+          else add(43, "Vd godkänner avvikelsen inom sin gräns. Styrelsen får veta i nästa rapport.");
+        }
+        add(Number(obs.report ?? 30), obs.report === "45" ? "Lägesrapport till styrelsen: utvärderingen, kassan och avvikelserna på samma papper." : "Lägesrapport till styrelsen. Utvärderingen är inte klar än.");
+        if (!w.evalPasses) {
+          if (obs.review === "utvardering") add(46, "Styrelsen prövar om planen, enligt sitt eget villkor. Ingen behöver argumentera för det.");
+          else if (obs.review === "kassa") add(46, "Utvärderingen höll inte, men kassan är över 300 000 kr. Villkoret för omprövning är inte uppfyllt.");
+          else add(46, "Utvärderingen höll inte. Grundaren läser beslutet som att budgeten gäller. Liv läser det som att planen ska prövas om. Båda har stöd i texten.");
+        }
+        verdict = obs.review === "inget"
+          ? w.evalPasses
+            ? "Beslutet saknade ett villkor för omprövning. Den här gången behövdes det inte, eftersom utvärderingen höll."
+            : "Beslutet saknade ett villkor för omprövning. När det oväntade hände fanns två rimliga tolkningar."
+          : obs.review === "kassa" && !w.evalPasses
+            ? "Villkoret gällde kassan, men det som gick fel var testet. Beslutet sa inget om det."
+            : limit < 60_000 && w.overrun ? "Den låga gränsen stoppade arbetet en vecka. Den skyddade kassan men inte tidsplanen." : "Beslutet hade mandat, gräns, rapportdag och villkor. Det höll när det oväntade hände.";
+        break;
+      }
+      case "ledare": {
+        if (ch === "projektledare") {
+          for (const d of [30, 60, 90]) add(d, "Extern projektledare.", -kr(30_000));
+          verdict = "Leveransen höll utan grundaren. Det kostade 90 000 kr.";
+        } else if (ch === "mandat") {
+          if (w.overrun) add(42, "Amal godkänner en del av avvikelsen inom sitt mandat och skjuter resten till fredagsrapporten.");
+          verdict = colleague ? "Amal och hennes kollega höll dokumentationen igång medan grundaren sökte pengar." : "Amal hade mandatet men ingen kollega. Hon höll, men det syns i timmarna.";
+        } else {
+          add(60, "Tre beslut väntade på grundaren medan hen var på investerarmöten. Dokumentationen är två veckor sen.");
+          verdict = "Ingenting kostade extra, men allt gick via grundaren.";
+        }
+        break;
+      }
+    }
+  }
+
   // Saldo dag för dag vid händelserna.
   events.sort((a, b) => a.day - b.day);
   let bal = START_CASH;
@@ -328,7 +487,7 @@ export function forward(t: Terms, w: RoleWorld): Forward {
       points.push({ day: e.day, balance: bal });
     }
   }
-  return { events, cash: points, founders, rightUsed, colleagueHired: colleague, evaluationDone: evaluated };
+  return { events, cash: points, founders, rightUsed, colleagueHired: colleague, evaluationDone: evaluated, personal, verdict };
 }
 
 /** Bedömningen spelaren låser före förhandlingen. */

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { rng, projectBalance } from "../src/engine/core";
+import { rng, projectBalance, kr } from "../src/engine/core";
 import { chapterDef } from "../src/engine/season";
 import { newGame, step, replay, toSave, outcomeOf, rewind, rewindPoints, pendingRequest, STOPS, type Command, type Game } from "../src/engine/campaign";
 import { availableActions, knownEvents, HORIZON, isWeekend, scorePrediction2 } from "../src/engine/sim";
@@ -403,5 +403,56 @@ describe("fredagens möte sida vid sida", () => {
     expect(lic.every((e) => e.amount > 0)).toBe(true);
     expect(a.events.some((e) => e.label.startsWith("Jourkonsult") && e.amount < 0)).toBe(true);
     expect(a.recurring.length).toBeGreaterThanOrEqual(2);
+  });
+});
+
+const availableActionsFor = (g: Game) => availableActions(g.profile).filter((a) => !g.actions.includes(a) && a !== "alex");
+
+describe("grundarens vardag och uppföljningen efter säsongen", () => {
+  it("vardagen styr bufferten och tiden före 16, och äldre sparfiler betyder heltid", async () => {
+    const { blocksFor } = await import("../src/engine/campaign");
+    const { LIFE } = await import("../src/engine/common");
+    const g = newGame("digital", "forskare", 7, 1, undefined, "deltid");
+    expect(blocksFor(g)).toBe(2);
+    let x = step(step(g, { t: "pre", v: "prognos" }), { t: "board", v: "tidig" });
+    x = step(x, { t: "act", v: availableActionsFor(x)[0] });
+    x = step(x, { t: "act", v: availableActionsFor(x)[0] });
+    expect(() => step(x, { t: "act", v: availableActionsFor(x)[0] })).toThrow();
+    const old = replay({ ...toSave(playRandom("medtech", "forskare", 4, 5, 1)) });
+    expect(old.life).toBe("heltid");
+    expect(toSave(old)).not.toHaveProperty("life");
+    const om = newGame("medtech", "bransch", 9, 1, undefined, "omsorg");
+    expect(LIFE[om.life].mustArrange).toBe(true);
+    const saved = toSave(newGame("medtech", "bransch", 9, 1, undefined, "omsorg"));
+    expect(saved.life).toBe("omsorg");
+    expect(replay(saved).life).toBe("omsorg");
+  });
+
+  it("vardagen ändrar hushållets buffert i kapitel 1 men inget annat i kassan", async () => {
+    const { simulate, freshCarry } = await import("../src/engine/sim");
+    const base = { preBoard: "prognos", board: "tidig", actions: [], offer: "B", mandate: "grans", home: "ringt" } as const;
+    const h = simulate("livsmedel", "forskare", { ...base, actions: [] }, 5, freshCarry("livsmedel", 1));
+    const s = simulate("livsmedel", "forskare", { ...base, actions: [], life: "studier" }, 5, freshCarry("livsmedel", 1));
+    expect(h.privateStart).toBe(kr(40000));
+    expect(s.privateStart).toBe(kr(15000));
+    expect(s.series.map((x) => x.balance)).toEqual(h.series.map((x) => x.balance));
+  });
+
+  it("efter säsongen: kalendern har ägare och belopp, och signalerna säger något om leveransen", async () => {
+    const { afterCalendar, deliverySignals, standingCommitments } = await import("../src/engine/after");
+    for (const t of ["digital", "livsmedel", "medtech"] as TrackId[])
+      for (let s = 1; s <= 8; s++) {
+        const g = playRandom(t, "forskare", s, s + 30, 4);
+        const o = outcomeOf(g)!;
+        const cal = afterCalendar(t, o);
+        for (const x of cal) {
+          expect(x.day).toBeGreaterThan(14);
+          expect(x.day).toBeLessThanOrEqual(104);
+          expect(x.owner.length).toBeGreaterThan(2);
+        }
+        for (let i = 1; i < cal.length; i++) expect(cal[i].day).toBeGreaterThanOrEqual(cal[i - 1].day);
+        expect(deliverySignals(t, o).length).toBeGreaterThanOrEqual(1);
+        expect(standingCommitments(o).length).toBe(o.binds.length);
+      }
   });
 });

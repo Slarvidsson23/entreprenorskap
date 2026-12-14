@@ -1,3 +1,4 @@
+import { LIFE } from "./common";
 import { contentAtLeast } from "./version";
 import {
   dilute as diluteTable,
@@ -255,7 +256,9 @@ export function simulate(track: TrackId, profile: ProfileId, choices: Choices, s
   const requests: RequestRecord[] = [];
   const flags = new Set<string>(carry?.flags ?? []);
   let captable: Record<string, number> = carry ? { ...carry.captable } : { Grundarna: PPM };
-  let privateCash = carry ? carry.privateCash : PRIVATE_CASH;
+  // Hushållets buffert i kapitel 1 beror på grundarens vardag. Därefter följer den med från kapitel till kapitel.
+  const privateStartCash = carry && carry.chapter > 1 ? carry.privateCash : kr(LIFE[choices.life ?? "heltid"].privateCash);
+  let privateCash = privateStartCash;
   const people: Record<string, number> = { ...(carry?.people ?? {}) };
   const relStart = (p: PersonKey) => {
     if (!carry) return 1;
@@ -615,7 +618,7 @@ export function simulate(track: TrackId, profile: ProfileId, choices: Choices, s
     proofs,
     captable,
     privateCash,
-    privateStart: PRIVATE_CASH,
+    privateStart: privateStartCash,
     counterpartMove: move,
     needAfter16,
     postponed: crises.some((c) => c.choice === "anstand" || c.choice === "paminnelse"),

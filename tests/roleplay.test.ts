@@ -48,3 +48,38 @@ describe("rollövningen", () => {
     expect(["etapper", "information", "reserverat"]).toContain(founderPolicy(w).point);
   });
 });
+
+describe("de observerande rollernas egna beslut", () => {
+  it("varje val ger en följd, och saldot följer fortfarande händelserna", async () => {
+    const { OBSERVER_CHOICES, BOARD_LIMITS, BOARD_REPORTS, BOARD_REVIEWS } = await import("../src/engine/roleplay");
+    for (let s = 1; s <= 40; s++) {
+      const w = roleWorld(s);
+      for (const deal of [true, false]) {
+        const t = termsFor(deal ? "original" : "avsta", deal);
+        const decisions = [
+          ...(["angel", "medinvesterare", "innovationsstod", "ledare"] as RoleId[]).flatMap((role) => OBSERVER_CHOICES[role]!.options.map((o) => ({ role, choice: o.id }))),
+          ...BOARD_LIMITS.flatMap(([limit]) => BOARD_REPORTS.flatMap(([report]) => BOARD_REVIEWS.map(([review]) => ({ role: "styrelse" as RoleId, choice: "beslut", limit, report, review })))),
+        ];
+        for (const obs of decisions) {
+          const f = forward(t, w, obs);
+          expect(f.verdict.length).toBeGreaterThan(15);
+          const sum = f.events.reduce((a, e) => a + (e.amount ?? 0), START_CASH);
+          expect(f.cash[f.cash.length - 1].balance).toBe(sum);
+          expect(f.founders).toBeGreaterThan(700_000);
+        }
+      }
+    }
+  });
+
+  it("styrelsens beslut utan villkor för omprövning ger två tolkningar när utvärderingen inte håller", () => {
+    let seen = 0;
+    for (let s = 1; s <= 80; s++) {
+      const w = roleWorld(s);
+      if (w.evalPasses) continue;
+      const f = forward(termsFor("original", true), w, { role: "styrelse", choice: "beslut", limit: "100000", report: "30", review: "inget" });
+      expect(f.events.some((e) => /Båda har stöd i texten/.test(e.text))).toBe(true);
+      seen++;
+    }
+    expect(seen).toBeGreaterThan(5);
+  });
+});
