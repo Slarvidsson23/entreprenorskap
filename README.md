@@ -36,13 +36,13 @@ tests/                  automatiska tester
 
 Projekt: `itwpwnvpjbzlitfjrdfo`. Tabellen `playthroughs` tar emot genomspel som spelaren själv väljer att skicka från veckobrevet. Den publika anon-nyckeln får bara lägga till rader (RLS); läsning sker i Supabase med inloggat konto eller service-nyckel.
 
-- Bygg med insamling: sätt `SUPABASE_URL` och `SUPABASE_ANON_KEY` (se `.env.example`). Utan dem byggs spelet utan insamling och knappen syns inte.
-- Migreringar: körs av `.github/workflows/supabase.yml` när hemligheterna `SUPABASE_ACCESS_TOKEN` och `SUPABASE_DB_PASSWORD` finns, eller manuellt med `supabase db push`.
+- Bygget använder projektets adress och publika nyckel som standard (`build.mjs`). Sätt `SUPABASE_URL=""` för ett bygge utan insamling; då syns inte knappen.
+- Tabellen skapades 2026-12-14 (migrering `20261214084546_playthroughs`). Nya schemaändringar läggs som nya filer i `supabase/migrations/` och körs via Supabase-connectorn, med `supabase db push`, eller av `.github/workflows/supabase.yml` när hemligheterna `SUPABASE_ACCESS_TOKEN` och `SUPABASE_DB_PASSWORD` finns.
 - Prototypen som publiceras på claude.ai kan inte nå Supabase (sidans säkerhetsregler blockerar anrop till andra adresser). Insamling kräver egen publicering, till exempel GitHub Pages.
 
 ## Publicering
 
-`.github/workflows/deploy.yml` publicerar `dist/` på GitHub Pages när repovariabeln `PAGES_ENABLED` är `true` och Pages är inställt på källan "GitHub Actions". Repovariablerna `SUPABASE_URL` och `SUPABASE_ANON_KEY` slår på insamlingen i den publicerade versionen.
+`.github/workflows/deploy.yml` publicerar `dist/` på GitHub Pages vid varje push till `main`. Pages måste vara inställt på källan "GitHub Actions" under Settings → Pages. Adress: https://slarvidsson23.github.io/entreprenorskap/
 
 ## Underlag
 
