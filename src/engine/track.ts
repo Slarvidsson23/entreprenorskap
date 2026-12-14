@@ -29,7 +29,7 @@ export interface Ctx {
   promise(to: string, text: string): PromiseRecord;
   settle(p: PromiseRecord, status: PromiseRecord["status"]): void;
   receivable(label: string, amount: Ore, due: number): void;
-  debt(label: string, amount: Ore, due: number): void;
+  debt(label: string, amount: Ore, due: number, lender?: "hedvig" | "privat" | "almi" | "bank"): void;
   medal(name: string): void;
   proof(text: string): void;
   bind(text: string): void;

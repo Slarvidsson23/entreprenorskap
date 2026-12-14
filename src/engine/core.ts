@@ -44,6 +44,7 @@ export interface CashEvent {
   known?: number; // dag då grundaren får veta om posten (standard: dagen beslutet fattades)
   expectedDay?: number; // dag grundaren tror att posten infaller, tills den blir känd
   voided?: number; // dag då posten ersattes av en annan, t.ex. vid anstånd. Räknas inte i saldot.
+  ref?: string; // id för fordran eller lån som posten betalar
 }
 
 export interface DayBalance {

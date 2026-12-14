@@ -1,48 +1,102 @@
 import { formatKr, projectBalance, type Ore } from "../engine/core";
 import { TRACK_ORDER } from "../engine/content";
 import { chapterDef, chapterInfo, firstWeek, SEASON_LENGTH } from "../engine/season";
+import { clockFor, clockLine, dayRange, hedvigAbsence, seasonWeek } from "../engine/calendar";
 import {
   INTRO, ABOUT, PROFILES, FACTS, PREBOARD, preBoardResult, BOARD_OPENING, BOARD, boardResult,
   BLOCKS_OPENING, actionLabel, actionCost, actionResult, PREDICTION_INTRO, HOME, MEDAL_TEXT, CAUSE_TEXT,
   CRISIS_OPENING, CRISIS_TEXT, WARNING_CHOICES, PREDICTION2_INTRO,
 } from "../engine/common";
-import { telemetryEnabled, sendPlaythrough, clientId, cohort, APP_VERSION, SURVEY_QUESTIONS, BACKGROUNDS, type Survey } from "../data/telemetry";
+import { telemetryEnabled, sendPlaythrough, clientId, cohort, leaveCohort, submissionId, APP_VERSION, SURVEY_QUESTIONS, BACKGROUNDS, type Survey } from "../data/telemetry";
 import {
   knowledgeFrom, availableActions, scorePrediction, scorePrediction2, dayLabel, dayName, makeWorld, knownEvents, hedvigAway,
-  BLOCKS, HORIZON, DEAL_DAY, GRANT, isWeekend, outlook, opening, carryFrom,
+  BLOCKS, HORIZON, DEAL_DAY, GRANT, isWeekend, outlook, opening, carryFrom, outstandingDebts, debtDueDay, openReceivablesAt,
 } from "../engine/sim";
 import {
-  newGame, step, replay, toSave, outcomeOf, rewind, rewindPoints, pendingRequest, summarize, type ChapterSummary, STOPS, SAVE_VERSION, type Command, type Game, type SaveFile,
+  newGame, step, replay, toSave, outcomeOf, rewind, rewindPoints, pendingRequest, summarize, type ChapterSummary, STOPS, SAVE_VERSION, validateSave, type Command, type Game, type SaveFile,
 } from "../engine/campaign";
+import { Store, newId, KEY, type Slot } from "./storage";
 import type { Board, Home, Mandate, Offer, Outcome, PreBoard, Prediction, Prediction2, ProfileId, TrackId, CrisisChoice, WarningChoice, DealChoice, PersonKey } from "../engine/types";
 
 // ---------------- Tillstånd och lagring ----------------
 
-const KEY = "entreprenorskapslyftet-v4";
 let game: Game | null = null;
 let pick = { track: "digital" as TrackId, profile: "forskare" as ProfileId };
 let notice = "";
+const store = new Store((() => {
+  try {
+    return window.localStorage;
+  } catch {
+    return null;
+  }
+})());
+/** Det aktiva genomspelets id och namn. Följer med i sparfilen. */
+let slot = { id: newId(), name: "" };
+/** Senaste sparningens utfall, visas i sidhuvudet. */
+let saveState: { ok: boolean; text: string } | null = null;
+/** Ett beslut som ersätter det aktiva genomspelet och väntar på bekräftelse. */
+let pendingConfirm: { what: string; go: () => void } | null = null;
 
 function newSeed(): number {
   return ((Math.floor(Math.random() * 2 ** 31) ^ Date.now()) >>> 0) || 1;
 }
 
-function load(): Game | null {
+function trackName(t: TrackId): string {
+  return chapterDef(t, 1).name;
+}
+function freshName(t: TrackId): string {
+  const n = store.archived().filter((x) => x.save.track === t).length + (store.current()?.save.track === t ? 1 : 0) + 1;
+  return `${trackName(t)}, genomspel ${n}`;
+}
+
+/** Det sparade genomspelet i den här webbläsaren, om det går att spela upp. */
+function loadSaved(): { slot: Slot; game: Game } | null {
+  const s = store.current();
+  if (!s) return null;
   try {
-    const raw = localStorage.getItem(KEY);
-    if (!raw) return null;
-    return replay(JSON.parse(raw) as SaveFile);
+    return { slot: s, game: replay(s.save) };
   } catch {
     return null;
   }
 }
+
 function save() {
-  try {
-    if (game) localStorage.setItem(KEY, JSON.stringify(toSave(game)));
-    else localStorage.removeItem(KEY);
-  } catch {
-    /* lagring saknas – spelet fungerar ändå */
+  if (!game) return;
+  const r = store.write(slot.id, slot.name, toSave(game));
+  saveState = r.ok
+    ? { ok: true, text: "Sparad i den här webbläsaren" }
+    : r.reason === "konflikt"
+      ? { ok: false, text: "Inte sparad: spelet har ändrats i en annan flik" }
+      : { ok: false, text: "Kunde inte spara här. Ladda ned sparfilen innan du stänger sidan." };
+}
+
+/** Lägg det aktiva genomspelet i arkivet och börja ett annat. Används för allt som annars skulle skriva över. */
+function replaceWith(next: Game | null, name: string, id = newId()) {
+  const cur = store.current();
+  if (cur && !store.conflict) store.archive(cur);
+  if (!store.conflict) store.clear();
+  game = next;
+  slot = { id, name };
+  saveState = null;
+  if (game) save();
+}
+
+/** Be om bekräftelse innan det aktiva genomspelet ersätts, om det finns något att förlora. */
+function confirmReplace(what: string, go: () => void) {
+  if (store.conflict) {
+    notice = "Spelet har ändrats i en annan flik. Ladda den nyare versionen eller exportera den här innan du börjar om.";
+    render();
+    focusTop();
+    return;
   }
+  const cur = store.current();
+  if (!cur || !cur.save.commands.length) {
+    go();
+    return;
+  }
+  pendingConfirm = { what, go };
+  render();
+  focusTop();
 }
 
 function run(cmd: Command) {
@@ -74,24 +128,16 @@ function stopLabel(day: number): string {
   if (day === 3 || day === 10) return `Helgen efter vecka ${week(day) - 1}`;
   return cap(dayLabel(day));
 }
-/** Dag 0 är torsdag i vecka 3. Veckan börjar på måndag. */
+/** Säsongsveckan för en dag i det pågående kapitlet. All kalenderlogik ligger i engine/calendar.ts. */
 function week(day: number): number {
-  return firstWeek(game?.chapter ?? 2) + Math.floor((day + 3) / 7);
+  return seasonWeek(game?.chapter ?? 2, day);
 }
-
-const CLOCK: Partial<Record<Game["phase"], string>> = {
-  preboard: "torsdag 13.48", board: "torsdag 14.00", predict1: "torsdag 15.55", decide: "torsdag 16.00",
-  crisis: "07.30", warning: "tisdag 16.40", predict2: "fredag dag 8", deal: "fredag dag 8",
-};
 
 function clockText(): string {
   if (!game) return "";
-  if (game.phase === "blocks") return `Vecka 3 · ${["torsdag 14.30", "torsdag 15.00", "torsdag 15.30", "torsdag 16.00"][Math.min(game.actions.length, 3)]}`;
-  if (game.phase === "day") return `Vecka ${week(game.day)} · ${stopLabel(game.day).toLowerCase()}`;
-  if (game.phase === "end") return `Vecka ${firstWeek(game.chapter) + 2} · torsdag dag 14`;
-  if (game.phase === "crisis") return `Vecka ${week(game.day)} · ${dayName(game.day)} 07.30`;
-  if (game.phase === "request") return `Vecka ${week(game.day)} · ${dayName(game.day)} dag ${game.day}`;
-  return `Vecka ${week(game.day)} · ${CLOCK[game.phase] ?? ""}`;
+  const p = clockFor(game.chapter, game.phase, game.day, game.actions.length);
+  if (game.phase === "day" && (game.day === 3 || game.day === 10)) return `Vecka ${p.week} · helg`;
+  return clockLine(p);
 }
 
 function choiceBtn(attr: string, value: string, label: string, cost: string, disabled = false, why = "") {
@@ -103,12 +149,72 @@ function choiceBtn(attr: string, value: string, label: string, cost: string, dis
 function render() {
   const code = cohort();
   $("#clock").textContent = clockText() + (code ? ` · speltest ${code}` : "");
+  $("#savestate").innerHTML = game
+    ? `<span class="slot-name">${esc(slot.name)}</span>${saveState ? ` · <span class="${saveState.ok ? "" : "save-bad"}">${esc(saveState.text)}</span>` : ""}`
+    : "";
   const phase = game ? game.phase : "start";
   document.body.dataset.stage = phase;
-  $("#story").innerHTML = (notice ? `<p class="notice" role="alert">${esc(notice)}</p>` : "") + VIEWS[phase]();
-  $("#side").innerHTML = !game || phase === "end" ? "" : game.offer ? sideDays() : sideBefore();
+  const side = !game || phase === "end" ? "" : game.offer ? sideDays() : sideBefore();
+  // På smala skärmar ligger sidopanelen under berättelsen. Länken tar spelaren dit vid besluten.
+  const jump = side && ["decide", "crisis", "request", "deal", "warning", "blocks", "board", "preboard"].includes(phase)
+    ? `<p class="jump-row"><a class="jump button" href="#side">Kassa och kalender</a></p>` : "";
+  $("#story").innerHTML = conflictBox() + confirmBox() + (notice ? `<p class="notice" role="alert">${esc(notice)}</p>` : "") + VIEWS[phase]().replace(/(<\/h2>)/, `$1${jump}`);
+  $("#side").innerHTML = side;
   $("#savebox").innerHTML = game ? saveBox() : "";
+  restoreDrafts();
   drawCharts();
+}
+
+function confirmBox(): string {
+  if (!pendingConfirm) return "";
+  return `<div class="note confirm" role="alertdialog" aria-labelledby="confirm-h"><h2 id="confirm-h" tabindex="-1">${esc(pendingConfirm.what)}?</h2>
+    <p>Genomspelet ”${esc(store.current()?.name || slot.name)}” läggs i arkivet på startsidan. Där kan du öppna det igen i den här webbläsaren. Vill du ha det på en annan dator, exportera sparfilen först.</p>
+    <div class="row"><button data-act="download">Exportera sparfil</button><button class="primary" data-act="confirm-yes">Börja om</button><button class="ghost" data-act="confirm-no">Avbryt</button></div>
+    <span id="confirm-status" class="small" role="status"></span></div>`;
+}
+
+function conflictBox(): string {
+  if (!store.conflict || !game) return "";
+  const other = store.current();
+  return `<div class="note conflict" role="alert"><p><b>Spelet har ändrats i en annan flik.</b> ${other ? `Där är ”${esc(other.name)}” sparat${other.savedAt ? ` ${esc(new Date(other.savedAt).toLocaleTimeString("sv-SE", { hour: "2-digit", minute: "2-digit" }))}` : ""}.` : "Där har genomspelet tagits bort."} Den här fliken sparar inte längre, så att inget skrivs över.</p>
+    <div class="row">${other ? `<button class="primary" data-act="load-newer">Ladda den nyare versionen</button>` : ""}<button data-act="download">Exportera den här versionen</button><button data-act="keep-both">Lägg den här versionen i arkivet</button></div></div>`;
+}
+
+// ---------------- Utkast till formulär ----------------
+
+const DRAFT_FORMS = ["pred1", "decide", "pred2", "deal", "survey"];
+function draftKey(formId: string): string | null {
+  return game ? `${slot.id}:${game.chapter}:${game.phase}:${formId}` : null;
+}
+function saveDraft(f: HTMLFormElement) {
+  const key = draftKey(f.id);
+  if (!key) return;
+  const values: Record<string, string> = {};
+  new FormData(f).forEach((v, k) => (values[k] = String(v)));
+  const comment = document.getElementById("comment") as HTMLTextAreaElement | null;
+  if (f.id === "survey" && comment?.value) values.__comment = comment.value;
+  store.setDraft(key, values);
+}
+function restoreDrafts() {
+  const all = store.drafts();
+  for (const id of DRAFT_FORMS) {
+    const f = document.getElementById(id) as HTMLFormElement | null;
+    const key = draftKey(id);
+    if (!f || !key || !all[key]) continue;
+    for (const [name, value] of Object.entries(all[key])) {
+      if (name === "__comment") {
+        const c = document.getElementById("comment") as HTMLTextAreaElement | null;
+        if (c && !c.value) c.value = value;
+        continue;
+      }
+      const els = f.querySelectorAll<HTMLInputElement>(`[name="${CSS.escape(name)}"]`);
+      els.forEach((el) => {
+        if (el.type === "radio" || el.type === "checkbox") el.checked = el.value === value;
+        else el.value = value;
+      });
+    }
+    f.dispatchEvent(new Event("change", { bubbles: true }));
+  }
 }
 
 function focusTop() {
@@ -119,14 +225,22 @@ function focusTop() {
 
 const VIEWS: Record<Game["phase"] | "start", () => string> = {
   start: () => {
-    const saved = load();
+    const saved = loadSaved();
+    const older = store.archived();
+    const when = (iso: string) => (iso ? new Date(iso).toLocaleString("sv-SE", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "");
     return `
     <div class="hero">
       <h2 tabindex="-1">Vad gör du före klockan 16?</h2>
       ${p(INTRO)}
-      <p class="small">${esc(ABOUT)}</p>
+      <p class="small">${esc(ABOUT)} Version ${esc(APP_VERSION)}.</p>
+      ${cohort() ? `<p class="note small">Du spelar i speltestomgången <b>${esc(cohort()!)}</b>. Genomspel du väljer att skicka märks med den koden. <button class="small-btn" data-act="leave-test">Lämna testomgången</button></p>` : ""}
     </div>
-    ${saved ? `<div class="note"><p><b>Du har ett sparat spel:</b> ${esc(chapterDef(saved.track, 1).name)}, kapitel ${saved.chapter}, ${esc(clockOf(saved))}.</p><div class="row"><button class="primary" data-act="resume">Fortsätt där du slutade</button></div></div>` : ""}
+    ${!store.available ? `<p class="notice" role="alert">Den här webbläsaren tillåter inte att spelet sparas. Du kan spela, men ladda ned eller kopiera sparfilen innan du stänger sidan.</p>` : ""}
+    ${saved ? `<div class="note"><p><b>Du har ett sparat spel:</b> ${esc(saved.slot.name)}. Kapitel ${saved.game.chapter}, ${esc(clockOf(saved.game))}.</p><div class="row"><button class="primary" data-act="resume">Fortsätt där du slutade</button></div></div>` : ""}
+    ${older.length ? `<details class="archive"><summary>Tidigare genomspel i den här webbläsaren (${older.length})</summary><ul class="facts">
+      ${older.map((x) => `<li><span>${esc(x.name)}${x.savedAt ? ` <span class="small">· ${esc(when(x.savedAt))}</span>` : ""}</span> <button class="small-btn" data-open="${esc(x.id)}">Öppna</button></li>`).join("")}</ul>
+      <p class="small">Ett genomspel hamnar här när du börjar om, spelar om eller läser in ett annat. De tolv senaste sparas.</p></details>` : ""}
+    <details class="import"><summary>Läs in sparfil</summary>${importFields("start")}</details>
     <fieldset class="tracks"><legend>Välj bolag</legend>
       ${TRACK_ORDER.map((id) => {
         const t = chapterDef(id, 1);
@@ -173,11 +287,14 @@ const VIEWS: Record<Game["phase"] | "start", () => string> = {
 
   predict1: () => {
     const t = T();
+    // Antagandet gäller den inbetalning grundaren faktiskt väntar sig i det här kapitlet.
+    const inflow = OP().inflow;
+    const payment = `Att ${lc(inflow.label)} kommer ${dayLabel(inflow.day)}`;
     return `${blockLog()}<h2 tabindex="-1">Skriv ner vad du tror</h2>${p(PREDICTION_INTRO)}
       <form id="pred1">
       ${radios("cash", "Räcker kassan till alla förfall den närmaste veckan?", [["aldrig", "Ja, hela veckan"], ["tidigt", "Nej, inte till måndagens förfall"], ["senare", "Nej, men det tar slut senare i veckan"]])}
       ${radios("counterpart", `Vad gör ${t.motpart.name} inom en vecka?`, [["hela", "Binder sig till hela nästa steg med oss"], ["mindre", "Går med på ett mindre steg"], ["vantar", "Väntar på bättre underlag"], ["annan", "Går vidare med någon annan"]])}
-      ${radios("assumption", "Vilket antagande är mest osäkert?", [["ext", t.extAssumption], ["betalning", `Att ${lc(t.econ.inflow.label)} kommer dag 11`], ["hemma", "Att hämtningen löser sig"], ["inget", "Inget av dem, planen håller"]])}
+      ${radios("assumption", "Vilket antagande är mest osäkert?", [["ext", t.extAssumption], ["betalning", payment], ["hemma", "Att hämtningen löser sig"], ["inget", "Inget av dem, planen håller"]])}
       ${confidence()}
       <div class="row"><button class="primary" type="submit">Spara förutsägelsen</button></div></form>`;
   },
@@ -209,7 +326,7 @@ const VIEWS: Record<Game["phase"] | "start", () => string> = {
     const due = c.outflows.reduce((a, e) => a - e.amount, 0);
     return `${dayEvents(g.prevDay + 1, g.day - 1)}<h2 tabindex="-1">Kassan räcker inte i dag</h2>${p(CRISIS_OPENING(cap(dayLabel(g.day)), formatKr(c.balanceBefore), formatKr(due), formatKr(c.gap)))}
       <ul class="facts">${c.outflows.map((e) => `<li>${esc(e.label)}: ${formatKr(-e.amount)}</li>`).join("")}</ul>
-      ${hedvigAway(g.day) ? `<p class="small">Hedvig sitter i ett annat bolags styrelse i dag och går inte att nå.</p>` : ""}
+      ${hedvigAway(g.day, g.chapter) ? `<p class="small">${esc(chapterInfo(g.chapter).hedvigAwayText)} Hon går inte att nå i dag.</p>` : ""}
       <div class="choices">${c.options.map((x) => choiceBtn("crisis", x.id, (x.available || x.id !== "faktura" ? CRISIS_TEXT[x.id].label(formatKr(x.amount)) : "Sälj en skickad faktura"), x.cost > 0 ? `${x.detail} Kostnad: ${formatKr(x.cost)}.` : x.detail, !x.available, x.available ? "" : x.why ?? "")).join("")}</div>`;
   },
 
@@ -231,8 +348,11 @@ const VIEWS: Record<Game["phase"] | "start", () => string> = {
 
   predict2: () => {
     const t = T();
+    const o = outcomeOf(game!)!;
+    const opts = t.deal.options(o.week1);
     return `${dayEvents(game!.prevDay + 1, DEAL_DAY)}<h2 tabindex="-1">${esc(t.deal.title)}</h2>${p(PREDICTION2_INTRO)}
-      <p>${esc(t.deal.who.name)}, ${esc(t.deal.who.role)}, har bett om ett möte. Du vet att det handlar om pengar mot ett åtagande.</p>
+      <p>${esc(t.deal.who.name)}, ${esc(t.deal.who.role)}, har bett om ett möte. Du vet att det handlar om pengar mot ett åtagande. Villkoren har kommit i förväg:</p>
+      <ul class="facts terms">${opts.map((x) => `<li><b>${esc(x.label)}.</b> ${esc(x.detail)}${x.available ? "" : ` <span class="why">Stängt: ${esc(x.why ?? "")}</span>`}</li>`).join("")}</ul>
       <form id="pred2">
       ${radios("counter", `Om du lägger ett motbud, tror du att ${t.deal.who.name.split(" ")[0]} säger ja?`, [["ja", "Ja"], ["nej", "Nej"]])}
       ${radios("cash14", "Hur mycket finns i kassan torsdag dag 14?", [["lag", "Under 25 000 kr"], ["mellan", "Mellan 25 000 och 100 000 kr"], ["hog", "Mer än 100 000 kr"]])}
@@ -256,9 +376,8 @@ const VIEWS: Record<Game["phase"] | "start", () => string> = {
 };
 
 function clockOf(g: Game): string {
-  if (g.phase === "day") return stopLabel(g.day).toLowerCase();
-  if (g.phase === "end") return "slutbrevet";
-  return CLOCK[g.phase] ?? "torsdag";
+  if (g.phase === "end") return `slutbrevet, vecka ${seasonWeek(g.chapter, HORIZON)}`;
+  return clockLine(clockFor(g.chapter, g.phase, g.day, g.actions.length));
 }
 
 function radios(name: string, legend: string, opts: [string, string][]) {
@@ -302,15 +421,28 @@ function dayView(): string {
     <section><h3>Kassan som du ser den ${g.day === 0 ? "i kväll" : "nu"}</h3>
       <figure><svg class="chart" data-day="${g.day}" role="img" aria-label="Kassans saldo dag för dag, bokfört till i dag och prognos framåt"></svg>
       <figcaption>Heldragen linje: bokfört. Streckad: prognos utifrån det du vet i dag.</figcaption></figure>
+      ${chartSummary(o, g.day)}
       ${upcoming(o, g.day)}</section>
     <div class="row"><button class="primary" data-act="next">${esc(nextLabel)}</button></div>`;
+}
+
+/** Diagrammet i ord: saldo i dag, första gap och lägsta saldo. Läses av skärmläsare och syns på smala skärmar. */
+function chartSummary(o: Outcome, today: number): string {
+  const series = projectBalance(o.start, knownEvents(o, today), HORIZON);
+  const now = series[Math.min(today, HORIZON)].balance;
+  const gap = series.find((x) => x.balance < 0);
+  const low = series.reduce((m, x) => (x.balance < m.balance ? x : m), series[0]);
+  const parts = [`${today >= HORIZON ? "Saldo dag 14" : "Saldo i dag"}: ${formatKr(now)}.`];
+  if (gap) parts.push(`Första gap: ${dayLabel(gap.day)}, ${formatKr(gap.balance)}.`);
+  parts.push(`Lägst: ${formatKr(low.balance)} ${dayLabel(low.day)}.`);
+  return `<p class="chart-summary">${esc(parts.join(" "))}</p>`;
 }
 
 function upcoming(o: Outcome, day: number): string {
   const ev = knownEvents(o, day).filter((e) => e.day > day && e.day <= HORIZON + 7).sort((a, b) => a.day - b.day).slice(0, 6);
   if (!ev.length) return "";
-  return `<table><thead><tr><th>Dag</th><th>Kommande post</th><th>Status</th><th class="num">Belopp</th></tr></thead><tbody>
-    ${ev.map((e) => `<tr><td>${e.day}</td><td>${esc(e.label)}</td><td>${esc(e.status)}</td><td class="num">${formatKr(e.amount, { sign: true })}</td></tr>`).join("")}</tbody></table>`;
+  return `<div class="scroll"><table class="upcoming"><caption class="sr-only">Kommande poster i kassan</caption><thead><tr><th>Dag</th><th>Kommande post</th><th>Status</th><th class="num">Belopp</th></tr></thead><tbody>
+    ${ev.map((e) => `<tr><td>dag ${e.day}</td><td>${esc(e.label)}</td><td>${esc(e.status)}</td><td class="num">${formatKr(e.amount, { sign: true })}</td></tr>`).join("")}</tbody></table></div>`;
 }
 
 function weekLetter(o: Outcome): string {
@@ -377,13 +509,19 @@ function sideDays(): string {
   });
   const cal = ev.filter((e) => e.day > today && e.day <= HORIZON).sort((a, b) => a.day - b.day).slice(0, 4);
   const meetings = today < DEAL_DAY && today >= 7 ? [`Fredag dag 8: möte med ${t.deal.who.name}`] : [];
-  const away = today >= 7 && today <= 12 ? `<li><span class="time">dag 11–12</span><span>Hedvig går inte att nå</span><span class="status">${today >= 11 ? "i dag" : "känt"}</span></li>` : "";
-  const debts = o.debts.filter((d) => d.day <= today);
+  const abs = hedvigAbsence(g.chapter);
+  const away = abs && today <= Math.max(...abs.days)
+    ? `<li><span class="time">${dayRange(abs.days)}</span><span>Hedvig går inte att nå</span><span class="status">${abs.days.includes(today) ? "i dag" : "känt"}</span></li>`
+    : "";
+  // Lån grupperade per dag då återbetalningen ska göras. Ett uppskjutet lån står kvar tills det är betalt.
+  const byDue = new Map<number, Ore>();
+  for (const d of outstandingDebts(o, today)) byDue.set(debtDueDay(o, d), (byDue.get(debtDueDay(o, d)) ?? 0) + d.amount);
+  const debtLines = [...byDue].sort((a, b) => a[0] - b[0]).map(([due, sum]) => `<li>Lån att betala tillbaka ${due > HORIZON ? `dag ${due}, efter kapitlet` : esc(dayLabel(due))}: ${formatKr(sum)}</li>`).join("");
   return `<section aria-labelledby="h-cash2"><h3 id="h-cash2">Kassa</h3><ul class="facts">
       <li${now < 0 ? ' class="warn"' : ""}>På kontot nu: <b>${formatKr(now)}</b>${now < 0 ? ". Ofinansierat." : ""}</li>
       ${low ? `<li>Lägst framåt, enligt det du vet: ${formatKr(low.balance)} ${esc(dayLabel(low.day))}</li>` : ""}
       ${gapAhead ? `<li class="warn">Första glapp: ${esc(dayLabel(gapAhead.day))}</li>` : ""}
-      ${debts.length ? `<li>Lån att betala tillbaka dag ${debts[0].due}: ${formatKr(debts.reduce((a, d) => a + d.amount, 0))}</li>` : ""}
+      ${debtLines}
       ${o.crises.some((c) => c.choice === "privat" && c.day <= today) ? `<li>Privat buffert kvar: ${formatKr(privateLeft(o, today))}</li>` : ""}</ul></section>
     <section aria-labelledby="h-cal"><h3 id="h-cal">Kalender</h3><ul class="cal">
       ${away}${meetings.map((m) => `<li><span class="time">dag 8</span><span>${esc(m.replace(/^Fredag dag 8: /, ""))}</span><span class="status">avtalat</span></li>`).join("")}
@@ -410,14 +548,15 @@ function endView(): string {
   const o = outcomeOf(g)!;
   const s1 = g.prediction ? scorePrediction(g.prediction, o) : null;
   const s2 = g.prediction2 ? scorePrediction2(g.track, g.prediction2, o) : null;
-  const assumptionText = (a: string) => ({ ext: t.extAssumption, betalning: `att ${lc(t.econ.inflow.label)} kommer dag 11`, hemma: "att hämtningen löser sig", inget: "inget av dem" })[a] ?? a;
+  const assumptionText = (a: string) => ({ ext: t.extAssumption, betalning: `att ${lc(o.base.inflow.label)} kommer dag 11`, hemma: "att hämtningen löser sig", inget: "inget av dem" })[a] ?? a;
   const owners = Object.entries(o.captable).map(([k, v]) => `${k} ${(v / 10000).toLocaleString("sv-SE", { maximumFractionDigits: 1 })} %`).join(", ");
   const dealOpt = t.deal.options(o.week1).find((x) => x.id === g.deal);
   const cashTitle = o.crises.length
     ? `Kassan räckte inte ${o.crises.length === 1 ? "en dag" : `${o.crises.length} dagar`}: ${o.crises.map((c) => `dag ${c.day} (${CRISIS_DONE[c.choice]})`).join(", ")}`
     : `Kassan räckte hela perioden. Lägst ${formatKr(o.lowest.balance)} ${dayLabel(o.lowest.day)}`;
-  const debtSum = o.debts.reduce((a, d) => a + d.amount, 0);
-  const open = o.receivables.filter((r) => !r.sold);
+  const owed = outstandingDebts(o, HORIZON);
+  const debtSum = owed.reduce((a, d) => a + d.amount, 0);
+  const open = openReceivablesAt(o, HORIZON);
   const last = g.chapter >= SEASON_LENGTH;
   const nextInfo = last ? null : chapterInfo(g.chapter + 1);
   return `<h2 tabindex="-1">${last ? "Säsongsbrev: åtta veckor senare" : `Kapitelbrev: ${esc(chapterInfo(g.chapter).title.toLowerCase())}, ${esc(chapterInfo(g.chapter).weeks)}`}</h2>
@@ -439,12 +578,13 @@ function endView(): string {
     <section><h3>Från fredagens möte till i dag</h3>${dayEvents(8, 14)}</section>
     <section><h3>${esc(cashTitle)}</h3>
       <figure><svg class="chart" data-day="${HORIZON}" role="img" aria-label="Kassans saldo dag för dag, dag 0 till ${HORIZON}"></svg><figcaption>Saldo vid dagens slut. Under noll betyder ett ofinansierat behov.</figcaption></figure>
+      ${chartSummary(o, HORIZON)}
       <details><summary>Alla poster i kassan</summary><div class="scroll"><table><thead><tr><th>Dag</th><th>Post</th><th>Status</th><th class="num">Belopp</th></tr></thead><tbody>
       ${o.events.filter((e) => e.voided === undefined).sort((a, b) => a.day - b.day).map((e) => `<tr class="${e.day > HORIZON ? "later" : ""}"><td>${e.day}</td><td>${esc(e.label)}</td><td>${e.day > HORIZON ? "efter perioden" : esc(e.status)}</td><td class="num">${formatKr(e.amount, { sign: true })}</td></tr>`).join("")}
       </tbody></table></div>
       ${open.length ? `<p class="small">Fordringar och beviljade medel som ännu inte är pengar: ${open.map((r) => `${esc(r.label)} ${formatKr(r.amount)}, väntas dag ${r.due}`).join("; ")}.</p>` : ""}
       ${o.receivables.some((r) => r.sold) ? `<p class="small">Sålda fakturor: ${o.receivables.filter((r) => r.sold).map((r) => `${esc(r.label)}, ${formatKr(r.amount)} såld dag ${r.sold!.day} för ${formatKr(r.sold!.net)}`).join("; ")}.</p>` : ""}
-      ${o.debts.length ? `<p class="small">Lån: ${o.debts.map((d) => `${esc(d.label)} ${formatKr(d.amount)}, återbetalas dag ${d.due}`).join("; ")}.</p>` : ""}</details>
+      ${owed.length ? `<p class="small">Lån som inte är betalda: ${owed.map((d) => `${esc(d.label)} ${formatKr(d.amount)}, återbetalas dag ${debtDueDay(o, d)}`).join("; ")}.</p>` : ""}</details>
     </section>
     ${last ? outlookView(o) : carryOverView(o)}
     <section><h3>Relationer</h3><div class="rels">${(Object.keys(o.relations) as PersonKey[]).map((key) => {
@@ -454,7 +594,7 @@ function endView(): string {
     }).join("")}</div></section>
     <section><h3>Löften</h3><ul class="promises">${o.promises.map((pr) => `<li><span class="st st-${pr.status}">${esc(pr.status)}</span> Till ${esc(pr.to)}: ${esc(pr.text)}</li>`).join("")}</ul></section>
     ${s1 ? `<section class="compare"><h3>Dina förutsägelser mot utfallet</h3>
-      <table class="stack"><thead><tr><th>Fråga</th><th>Du trodde</th><th>Det blev</th><th></th></tr></thead><tbody>
+      <table class="stack"><thead><tr><th>Fråga</th><th>Du trodde</th><th>Det blev</th><th>Resultat</th></tr></thead><tbody>
       <tr><td>Kassan, första veckan</td><td>${esc(CASHQ[s1.cash.predicted])}</td><td>${esc(CASHQ[s1.cash.actual])}</td><td>${s1.cash.hit ? "Stämde" : "Stämde inte"}</td></tr>
       <tr><td>${esc(t.motpart.name)}</td><td>${esc(MOVE[s1.counterpart.predicted])}</td><td>${esc(MOVE[s1.counterpart.actual])}</td><td>${s1.counterpart.hit ? "Stämde" : "Stämde inte"}</td></tr>
       <tr><td>Antagandet</td><td>${esc(assumptionText(s1.assumption.predicted))}</td><td>${esc(s1.assumption.actual.map(assumptionText).join(", "))}${s1.assumption.actual[0] === "inget" ? "" : " sprack"}</td><td>${s1.assumption.hit ? "Stämde" : "Stämde inte"}</td></tr>
@@ -467,7 +607,7 @@ function endView(): string {
     </section>` : ""}
     <section class="reflect"><h3>Att fundera på</h3><p>${esc(reflection(o))}</p></section>
     ${telemetryEnabled() ? `<section class="share"><h3>Hjälp oss att förbättra spelet</h3>
-      <p class="small">Om du vill kan du skicka det här genomspelet anonymt: bolag, profil, dina val, dina förutsägelser, utfallet och dina svar nedan. Inget namn, ingen mejladress. Alla frågor är frivilliga. Skriv inget i kommentaren som avslöjar vem du är.${cohort() ? ` Genomspelet märks med testkoden ${esc(cohort()!)}.` : ""}</p>
+      <p class="small">Om du vill kan du skicka det här genomspelet anonymt: bolag, profil, dina val, dina förutsägelser, utfallet och dina svar nedan. Inget namn, ingen mejladress. Med följer ett slumpat id för den här webbläsaren, så att omspel kan kopplas ihop. Id:t säger inget om vem du är. Alla frågor är frivilliga. Skriv inget i kommentaren som avslöjar vem du är.${cohort() ? ` Genomspelet märks med testkoden ${esc(cohort()!)}.` : ""}</p>
       <form id="survey">${SURVEY_QUESTIONS.map((q) => `<fieldset class="q scale"><legend>${esc(q.text)}</legend><div class="conf">
         <span class="small">${esc(q.low)}</span>${[1, 2, 3, 4, 5].map((v) => `<label class="pill"><input type="radio" name="${q.key}" value="${v}"> <span>${v}</span></label>`).join("")}<span class="small">${esc(q.high)}</span></div></fieldset>`).join("")}
         <fieldset class="q"><legend>Vilket stämmer bäst på dig?</legend>${BACKGROUNDS.map(([v, l]) => `<label class="opt"><input type="radio" name="bakgrund" value="${v}"> <span>${esc(l)}</span></label>`).join("")}</fieldset></form>
@@ -476,7 +616,7 @@ function endView(): string {
       <div class="row"><button data-act="share">Skicka anonymt</button><span id="share-status" class="small" role="status"></span></div></section>` : ""}
     <h3>Spela om</h3>
     <div class="row replay">
-      ${rewindPoints(g).map((pt) => `<button data-rewind="${pt.keep}">${esc(pt.label)}, samma omvärld</button>`).join("")}
+      ${rewindPoints(g).map((pt) => `<button data-rewind="${pt.keep}" data-label="${esc(pt.label.replace(/^Kapitel \d+: /, ""))}">${esc(pt.label)}, samma omvärld</button>`).join("")}
       <button data-act="new-world">Ny omvärld</button>
       <button class="ghost" data-act="restart">Byt bolag</button>
     </div>
@@ -505,12 +645,13 @@ function carryOverView(o: Outcome): string {
   const c = carryFrom(game!.track, o);
   const inNext = [...c.events.filter((e) => e.day <= HORIZON).map((e) => ({ day: e.day, label: e.label, amount: e.amount })),
     ...c.receivables.filter((r) => r.due <= HORIZON).map((r) => ({ day: r.due, label: `Betalning: ${r.label}`, amount: r.amount })),
-    ...c.debts.filter((d) => d.due <= HORIZON).map((d) => ({ day: d.due, label: `Återbetalning: ${d.label}`, amount: -d.amount }))].sort((a, b) => a.day - b.day);
+    ...c.debts.filter((d) => !d.scheduled && d.due <= HORIZON).map((d) => ({ day: d.due, label: `Återbetalning: ${d.label}`, amount: -d.amount }))].sort((a, b) => a.day - b.day);
   return `<section class="outlook"><h3>Det här följer med till kapitel ${c.chapter}</h3>
     <p>Kassa vid kapitlets start: <b>${formatKr(c.cash)}</b>.</p>
     ${inNext.length ? `<div class="scroll"><table><thead><tr><th>Dag i nästa kapitel</th><th>Post</th><th class="num">Belopp</th></tr></thead><tbody>
       ${inNext.map((l) => `<tr><td>${l.day}</td><td>${esc(l.label)}</td><td class="num">${formatKr(l.amount, { sign: true })}</td></tr>`).join("")}</tbody></table></div>` : `<p class="small">Inga avtalade poster flyttas till nästa kapitel.</p>`}
-    ${c.debts.filter((d) => d.due > HORIZON).length ? `<p class="small">Lån som förfaller senare: ${c.debts.filter((d) => d.due > HORIZON).map((d) => `${esc(d.label)} ${formatKr(d.amount)}`).join("; ")}.</p>` : ""}
+    ${c.debts.filter((d) => d.due > HORIZON).length ? `<p class="small">Lån som förfaller senare: ${c.debts.filter((d) => d.due > HORIZON).map((d) => `${esc(d.label)} ${formatKr(d.amount)}, dag ${d.due} i nästa kapitel`).join("; ")}.</p>` : ""}
+    ${c.receivables.filter((r) => r.due > HORIZON).length ? `<p class="small">Fordringar som förfaller senare: ${c.receivables.filter((r) => r.due > HORIZON).map((r) => `${esc(r.label)} ${formatKr(r.amount)}, dag ${r.due} i nästa kapitel`).join("; ")}.</p>` : ""}
   </section>`;
 }
 
@@ -520,16 +661,16 @@ function seasonLetter(o: Outcome): string {
   const g = game!;
   const rows: ChapterSummary[] = [...g.results, summarize(g, o)];
   const ol = outlook(g.track, o);
-  const debts = o.debts.reduce((a, d) => a + d.amount, 0);
+  const debts = outstandingDebts(o, HORIZON).reduce((a, d) => a + d.amount, 0);
   const hits = rows.reduce((a, r) => a + r.hits, 0);
   const of = rows.reduce((a, r) => a + r.of, 0);
   const conf = rows.filter((r) => r.confidence !== null);
   const avgConf = conf.length ? Math.round(conf.reduce((a, r) => a + r.confidence!, 0) / conf.length) : 0;
   const owners = Object.entries(o.captable).map(([k, v]) => `${k} ${(v / 10000).toLocaleString("sv-SE", { maximumFractionDigits: 1 })} %`).join(", ");
   const crises = rows.reduce((a, r) => a + r.crises.length, 0);
-  const viable = ol.lowest.balance >= 0
+  const viable = !ol.firstGap
     ? `Bolaget klarar sig till ${dayLabel(ol.day)} utan nya pengar. Lägst ${formatKr(ol.lowest.balance)}.`
-    : `Utan nya pengar tar kassan slut ${dayLabel(ol.lowest.day)}. Då saknas ${formatKr(-ol.lowest.balance)}.`;
+    : `Utan nya pengar tar kassan slut ${dayLabel(ol.firstGap.day)}. Det största finansieringsbehovet är ${formatKr(-ol.lowest.balance)} ${dayLabel(ol.lowest.day)}.`;
   const costs: string[] = [];
   const startRel = { hedvig: 1, alex: 1, specialist: 1 };
   if (o.relations.alex.end < startRel.alex) costs.push("Alex: hushållets tid och trygghet");
@@ -556,12 +697,15 @@ const KIND: Record<string, string> = { avtalat: "avtalat", fordran: "fordran", l
 function outlookView(o: Outcome): string {
   const g = game!;
   const ol = outlook(g.track, o);
-  const short = ol.lowest.balance < 0;
-  const verdict = short
-    ? `Om inget nytt händer räcker kassan inte. Den är som lägst ${formatKr(ol.lowest.balance)} ${dayLabel(ol.lowest.day)}. Finansiering som Almis mikrolån eller Vinnovas Innovativa Startups tar flera veckor från ansökan till pengar, så ansökan behöver gå i väg nu.`
+  const verdict = ol.firstGap
+    ? `Om inget nytt händer räcker kassan inte. Finansiering som Almis mikrolån eller Vinnovas Innovativa Startups tar flera veckor från ansökan till pengar, så ansökan behöver gå i väg nu.`
     : `Om inget nytt händer räcker kassan fram till ${dayLabel(ol.day)}. Lägst ${formatKr(ol.lowest.balance)} ${dayLabel(ol.lowest.day)}.`;
   return `<section class="outlook"><h3>Sex veckor framåt: fram till ${esc(dayLabel(ol.day))}</h3>
+    ${ol.firstGap ? `<div class="facts-grid">
+      <div><span class="k">Första kassagap</span><span class="v">${esc(cap(dayLabel(ol.firstGap.day)))}: ${formatKr(ol.firstGap.balance)}</span></div>
+      <div><span class="k">Största finansieringsbehov</span><span class="v">${formatKr(-ol.lowest.balance)}, ${esc(dayLabel(ol.lowest.day))}</span></div></div>` : ""}
     <p>${esc(verdict)}</p>
+    <p class="small">Saldot räknas vid varje dags slut.</p>
     <div class="scroll"><table><thead><tr><th>Dag</th><th>Post</th><th>Slag</th><th class="num">Belopp</th></tr></thead><tbody>
     <tr><td>${HORIZON}</td><td>Kassa i dag</td><td></td><td class="num">${formatKr(ol.start)}</td></tr>
     ${ol.lines.map((l) => `<tr><td>${l.day}</td><td>${esc(l.label)}</td><td>${KIND[l.kind]}</td><td class="num">${formatKr(l.amount, { sign: true })}</td></tr>`).join("")}
@@ -607,30 +751,72 @@ function reflection(o: Outcome): string {
 
 // ---------------- Sparfil ----------------
 
+/** Sparfilen som den exporteras: spelets sparfil plus genomspelets namn och spelets version. */
+function exportJson(): string {
+  return JSON.stringify({ ...toSave(game!), name: slot.name, id: slot.id, app: APP_VERSION });
+}
+
 function saveBox(): string {
-  const json = JSON.stringify(toSave(game!));
+  const json = exportJson();
   return `<details><summary>Sparfil</summary>
-    <p class="small">Spelet sparas automatiskt i den här webbläsaren. Vill du fortsätta på en annan dator, eller skicka ditt genomspel till någon, kopierar du sparfilen. Den innehåller bara dina val och omvärldens frö.</p>
+    <p class="small">Spelet sparas automatiskt i den här webbläsaren. Vill du fortsätta på en annan dator, eller skicka ditt genomspel till någon, laddar du ned eller kopierar sparfilen. Den innehåller bara dina val, omvärldens frö, genomspelets namn och spelets version (${esc(APP_VERSION)}).</p>
+    <label for="save-out" class="small">Sparfilen för ”${esc(slot.name)}”</label>
     <textarea id="save-out" rows="3" readonly>${esc(json)}</textarea>
-    <div class="row"><button data-act="copy-save">Kopiera</button>${telemetryEnabled() ? `<a class="button" download="entreprenorskapslyftet-sparfil.json" href="data:application/json;charset=utf-8,${encodeURIComponent(json)}">Ladda ned</a>` : ""}<span id="save-status" class="small" role="status"></span></div>
-    <label for="save-in" class="small">Läs in en sparfil</label>
-    <textarea id="save-in" rows="3" placeholder="Klistra in en sparfil här"></textarea>
-    <div class="row"><button data-act="load-save">Läs in</button><input type="file" id="save-file" accept="application/json,.json" aria-label="Välj sparfil"></div>
+    <div class="row"><button data-act="download">Ladda ned</button><button data-act="copy-save">Kopiera</button><span id="save-status" class="small" role="status"></span></div>
+    <p class="small">Om nedladdningen inte startar, till exempel i en förhandsvisning, kopierar du texten i stället.</p>
+    ${importFields("box")}
   </details>`;
 }
 
+function importFields(where: string): string {
+  return `<label for="save-in-${where}" class="small">Klistra in en sparfil</label>
+    <textarea id="save-in-${where}" class="save-in" rows="3"></textarea>
+    <div class="row"><button data-act="load-save" data-src="save-in-${where}">Läs in</button>
+      <label class="file small">eller välj en fil <input type="file" class="save-file" accept="application/json,.json"></label></div>
+    <p id="import-status-${where}" class="small import-status" role="status"></p>`;
+}
+
+/** Läs en sparfil. Det aktiva genomspelet rörs inte förrän den nya filen har spelats upp utan fel. */
 function importSave(text: string) {
+  const status = (msg: string) => document.querySelectorAll(".import-status").forEach((el) => (el.textContent = msg));
+  let parsed: SaveFile & { name?: string; id?: string };
   try {
-    const parsed = JSON.parse(text) as SaveFile;
-    if (parsed.v !== SAVE_VERSION) throw new Error(`Sparfilen har version ${parsed.v}. Spelet läser version ${SAVE_VERSION}.`);
-    game = replay(parsed);
+    parsed = JSON.parse(text);
+  } catch {
+    status("Kunde inte läsa sparfilen: texten är inte en hel sparfil. Kontrollera att du fått med allt från { till }.");
+    return;
+  }
+  let next: Game;
+  try {
+    next = replay(validateSave(parsed));
+  } catch (e) {
+    status(`Kunde inte läsa sparfilen. ${(e as Error).message} Ditt nuvarande genomspel är orört.`);
+    return;
+  }
+  const name = typeof parsed.name === "string" && parsed.name.length < 120 ? `${parsed.name} (inläst)` : `${trackName(next.track)}, inläst sparfil`;
+  confirmReplace("Läs in sparfilen", () => {
+    replaceWith(next, name);
     notice = "";
-    save();
     render();
     focusTop();
-  } catch (e) {
-    const st = document.getElementById("save-status");
-    if (st) st.textContent = `Kunde inte läsa sparfilen: ${(e as Error).message}`;
+  });
+}
+
+function download() {
+  if (!game) return;
+  const st = document.getElementById("save-status") ?? document.getElementById("confirm-status");
+  try {
+    const url = URL.createObjectURL(new Blob([exportJson()], { type: "application/json" }));
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${slot.name.replace(/[^A-Za-zÅÄÖåäö0-9 _.-]/g, "").trim() || "entreprenorskapslyftet"}.json`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+    if (st) st.textContent = "Sparfilen laddas ned. Startar den inte, kopiera texten under Sparfil längst ned.";
+  } catch {
+    if (st) st.textContent = "Nedladdning går inte här. Kopiera texten under Sparfil längst ned.";
   }
 }
 
@@ -661,7 +847,7 @@ function drawCharts() {
       svg.innerHTML = `
         <rect x="${padL}" y="${y(0)}" width="${W - padL - padR}" height="${Math.max(0, H - padB - y(0))}" class="neg"/>
         ${ticks.map((v) => `<line x1="${padL}" x2="${W - padR}" y1="${y(v)}" y2="${y(v)}" class="${v === 0 ? "zero" : "grid"}"/><text x="${padL - 6}" y="${y(v) + 4}" text-anchor="end" class="lbl">${tkr(v)}</text>`).join("")}
-        ${[0, 4, 7, 11, 14].map((d) => `<text x="${x(d)}" y="${H - 8}" text-anchor="${d === 0 ? "start" : d === HORIZON ? "end" : "middle"}" class="lbl">${d === 0 ? "dag 0" : "dag " + d}</text>`).join("")}
+        ${(W < 440 ? [0, 7, 14] : [0, 4, 7, 11, 14]).map((d) => `<text x="${x(d)}" y="${H - 8}" text-anchor="${d === 0 ? "start" : d === HORIZON ? "end" : "middle"}" class="lbl">${d === 0 ? "dag 0" : "dag " + d}</text>`).join("")}
         ${today < HORIZON ? `<line x1="${x(today)}" x2="${x(today)}" y1="${padT}" y2="${H - padB}" class="today"/><text x="${x(today) + 4}" y="${padT + 10}" class="lbl">i dag</text>` : ""}
         <path d="${path(past)}" class="line"/>
         ${fut.length > 1 ? `<path d="${path(fut)}" class="line dashed"/>` : ""}
@@ -685,10 +871,70 @@ document.addEventListener("click", (ev) => {
   if (d.act === "begin") {
     pick.track = ((document.querySelector("input[name=track]:checked") as HTMLInputElement | null)?.value as TrackId) ?? pick.track;
     pick.profile = ((document.querySelector("input[name=profile]:checked") as HTMLInputElement | null)?.value as ProfileId) ?? pick.profile;
-    game = newGame(pick.track, pick.profile, newSeed());
-    save(); render(); focusTop();
+    confirmReplace("Börja en ny säsong", () => {
+      replaceWith(newGame(pick.track, pick.profile, newSeed()), freshName(pick.track));
+      render(); focusTop();
+    });
   } else if (d.act === "resume") {
-    game = load();
+    const s = loadSaved();
+    if (s) {
+      store.adopt(s.slot);
+      game = s.game;
+      slot = { id: s.slot.id, name: s.slot.name };
+      saveState = { ok: true, text: "Sparad i den här webbläsaren" };
+    }
+    render(); focusTop();
+  } else if (d.open) {
+    const id = d.open;
+    const open = () => {
+      const s = store.takeFromArchive(id);
+      if (!s) return;
+      try {
+        const g = replay(s.save);
+        replaceWith(g, s.name, s.id);
+      } catch (e) {
+        store.archive(s);
+        notice = `Genomspelet kunde inte öppnas: ${(e as Error).message}`;
+      }
+      render(); focusTop();
+    };
+    const cur = store.current();
+    if (cur && cur.save.commands.length && !game) {
+      // På startsidan: det sparade spelet läggs i arkivet när ett annat öppnas.
+      store.adopt(cur);
+      slot = { id: cur.id, name: cur.name };
+    }
+    confirmReplace("Öppna ett tidigare genomspel", open);
+  } else if (d.act === "confirm-yes") {
+    const go = pendingConfirm?.go;
+    pendingConfirm = null;
+    go?.();
+  } else if (d.act === "confirm-no") {
+    pendingConfirm = null;
+    render(); focusTop();
+  } else if (d.act === "download") download();
+  else if (d.act === "leave-test") {
+    leaveCohort();
+    render(); focusTop();
+  }
+  else if (d.act === "load-newer") {
+    const s = loadSaved();
+    if (s) {
+      store.adopt(s.slot);
+      game = s.game;
+      slot = { id: s.slot.id, name: s.slot.name };
+      saveState = { ok: true, text: "Sparad i den här webbläsaren" };
+      notice = "";
+    }
+    render(); focusTop();
+  } else if (d.act === "keep-both") {
+    if (game) store.archive({ id: newId(), rev: 0, name: `${slot.name} (från en annan flik)`, savedAt: new Date().toISOString(), save: toSave(game) });
+    const s = loadSaved();
+    store.adopt(s?.slot ?? null);
+    game = s?.game ?? null;
+    if (s) slot = { id: s.slot.id, name: s.slot.name };
+    notice = "";
+    saveState = s ? { ok: true, text: "Sparad i den här webbläsaren" } : null;
     render(); focusTop();
   } else if (d.pre) run({ t: "pre", v: d.pre as PreBoard });
   else if (d.board) run({ t: "board", v: d.board as Board });
@@ -704,30 +950,47 @@ document.addEventListener("click", (ev) => {
   else if (d.reply) run({ t: "reply", id: pendingRequest(game!)!.id, v: d.reply });
   else if (d.warning) run({ t: "warning", v: d.warning as WarningChoice });
   else if (d.rewind) {
-    game = rewind(game!, Number(d.rewind));
+    // Ett omspel är ett eget genomspel. Det ursprungliga läggs i arkivet och kan öppnas igen.
+    const keep = Number(d.rewind);
+    const label = d.label ?? "en tidigare punkt";
+    const base = slot.name.replace(/ – omspel \d+ från .*$/, "");
+    const g0 = game!;
+    if (store.conflict) return confirmReplace("", () => undefined);
+    store.archive({ id: slot.id, rev: 0, name: slot.name, savedAt: new Date().toISOString(), save: toSave(g0) });
+    store.clear();
+    game = rewind(g0, keep);
+    const n = store.archived().filter((x) => x.name.startsWith(`${base} – omspel`)).length + 1;
+    slot = { id: newId(), name: `${base} – omspel ${n} från ${lc(label)}` };
     save(); render(); focusTop();
   } else if (d.act === "new-world") {
-    game = newGame(game!.track, game!.profile, newSeed());
-    save(); render(); focusTop();
+    const g0 = game!;
+    confirmReplace("Spela samma bolag i en ny omvärld", () => {
+      replaceWith(newGame(g0.track, g0.profile, newSeed()), freshName(g0.track));
+      render(); focusTop();
+    });
   } else if (d.act === "restart") {
     pick = { track: game!.track, profile: game!.profile };
-    game = null;
-    save(); render(); focusTop();
+    confirmReplace("Byt bolag", () => {
+      replaceWith(null, "");
+      render(); focusTop();
+    });
   } else if (d.act === "copy-save") {
     const txt = (document.getElementById("save-out") as HTMLTextAreaElement).value;
     navigator.clipboard?.writeText(txt).then(() => ($("#save-status").textContent = "Kopierad."), () => ($("#save-status").textContent = "Markera texten och kopiera den själv."));
   } else if (d.act === "load-save") {
-    importSave((document.getElementById("save-in") as HTMLTextAreaElement).value);
+    importSave((document.getElementById(d.src ?? "save-in-box") as HTMLTextAreaElement | null)?.value ?? "");
   } else if (d.act === "share") share(el);
   else if (d.act === "next-chapter") run({ t: "chapter" });
 });
 
 document.addEventListener("change", (ev) => {
   const input = ev.target as HTMLInputElement;
-  if (input.id === "save-file" && input.files?.[0]) {
+  if (input.classList?.contains("save-file") && input.files?.[0]) {
     input.files[0].text().then(importSave);
     return;
   }
+  const form = input.closest?.("form") as HTMLFormElement | null;
+  if (form && DRAFT_FORMS.includes(form.id)) saveDraft(form);
   const f = input.closest("form#decide") as HTMLFormElement | null;
   if (!f) return;
   const fd = new FormData(f);
@@ -744,9 +1007,30 @@ document.addEventListener("change", (ev) => {
   $("#preview").innerHTML = parts.length ? `<h4>Inför beslutet</h4><ul>${parts.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : "";
 });
 
+document.addEventListener("input", (ev) => {
+  const el = ev.target as HTMLElement;
+  if (el.id === "comment") {
+    const s = document.getElementById("survey") as HTMLFormElement | null;
+    if (s) saveDraft(s);
+  }
+});
+
+// En annan flik har sparat: sluta skriva och fråga spelaren vad som gäller.
+window.addEventListener("storage", (ev) => {
+  if (ev.key !== KEY || !game) return;
+  const cur = store.current();
+  if (!cur || cur.id !== slot.id || store.stale()) {
+    store.conflict = true;
+    saveState = { ok: false, text: "Inte sparad: spelet har ändrats i en annan flik" };
+    render();
+  }
+});
+
 document.addEventListener("submit", (ev) => {
   const f = ev.target as HTMLFormElement;
   ev.preventDefault();
+  const dk = draftKey(f.id);
+  if (dk) store.setDraft(dk, null);
   const fd = new FormData(f);
   if (f.id === "pred1") {
     run({ t: "predict1", v: { cash: fd.get("cash") as Prediction["cash"], counterpart: fd.get("counterpart") as Prediction["counterpart"], assumption: fd.get("assumption") as Prediction["assumption"], confidence: Number(fd.get("confidence")) } });
@@ -794,13 +1078,16 @@ function share(btn: HTMLButtonElement) {
     comment: comment || null,
     survey: readSurvey(),
     cohort: cohort(),
-  }).then((ok) => {
-    st.textContent = ok ? "Tack. Genomspelet är skickat." : "Det gick inte att skicka just nu.";
-    btn.disabled = ok;
+    submission_id: submissionId(`${slot.id}-${g.chapter}`),
+  }).then((res) => {
+    st.textContent = res === "ok" ? "Tack. Genomspelet är skickat." : res === "redan" ? "Det här kapitlet är redan skickat. Tack." : "Det gick inte att skicka just nu. Försök igen om en stund.";
+    btn.disabled = res !== "fel";
   });
 }
 
-game = load();
-if (game) pick = { track: game.track, profile: game.profile };
+{
+  const s = loadSaved();
+  if (s) pick = { track: s.game.track, profile: s.game.profile };
+}
 game = null; // startskärmen visar alltid valet att fortsätta eller börja om
 render();

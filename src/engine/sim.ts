@@ -19,6 +19,7 @@ import type {
   ActionId,
   Carry,
   Choices,
+  Debt,
   CounterpartMove,
   CrisisChoice,
   CrisisOption,
@@ -138,7 +139,7 @@ function payeeOf(track: TrackId, e: CashEvent, chapter: number): string {
   const t = chapterDef(track, chapter);
   if (e.id.startsWith("base-4")) return t.econ.monday.payee;
   if (e.id.startsWith("base-7")) return "leverantörerna";
-  if (e.id.startsWith("lan-")) return "Hedvig";
+  if (e.id.startsWith("lan-")) return /Almi/.test(e.label) ? "Almi" : /grundaren/.test(e.label) ? "dig själv" : /Fakturakredit/.test(e.label) ? "banken" : "Hedvig";
   return "mottagaren";
 }
 
@@ -245,15 +246,19 @@ export function simulate(track: TrackId, profile: ProfileId, choices: Choices, s
   const medalDays: Record<string, number> = {};
   const binds: Outcome["binds"] = carry ? carry.binds.map((b) => ({ ...b })) : [];
   const proofs: Outcome["proofs"] = carry ? carry.proofs.map((b) => ({ ...b })) : [];
-  const debts: Outcome["debts"] = [];
+  const debts: Debt[] = [];
   const crises: CrisisRecord[] = [];
+  let seq = 0;
+  const nextId = (prefix: string) => `${prefix}${ch}-${++seq}`;
   const requests: RequestRecord[] = [];
   const flags = new Set<string>(carry?.flags ?? []);
   let captable: Record<string, number> = carry ? { ...carry.captable } : { Grundarna: PPM };
   let privateCash = carry ? carry.privateCash : PRIVATE_CASH;
+  const people: Record<string, number> = { ...(carry?.people ?? {}) };
   const relStart = (p: PersonKey) => {
     if (!carry) return 1;
-    if (p === "motpart" && carry.motpartName !== def.motpart.name) return 1;
+    // En motpart som återkommer från ett tidigare kapitel behåller sin egen relation.
+    if (p === "motpart") return carry.motpartName === def.motpart.name ? carry.relations.motpart : people[def.motpart.name] ?? 1;
     return carry.relations[p];
   };
   const relations: Record<PersonKey, Relation> = {
@@ -298,9 +303,10 @@ export function simulate(track: TrackId, profile: ProfileId, choices: Choices, s
       p.status = status;
       p.settledDay = lastDay;
     },
-    receivable: (label, amount, due) => receivables.push({ label, amount, due, known: Math.max(lastDay, decisionDay) }),
+    receivable: (label, amount, due) => addReceivable({ id: nextId("r"), label, amount, due, known: Math.max(lastDay, decisionDay) }),
     chapter: ch,
-    debt: (label, amount, due) => debts.push({ label, amount, due, day: Math.max(lastDay, decisionDay) }),
+    debt: (label, amount, due, lender) =>
+      addDebt({ id: nextId("d"), label, amount, due, day: Math.max(lastDay, decisionDay), lender: lender ?? (/Almi/.test(label) ? "almi" : /Fakturakredit/.test(label) ? "bank" : /grundaren/.test(label) ? "privat" : "hedvig") }),
     medal: (m) => {
       if (!medals.includes(m)) {
         medals.push(m);
@@ -317,23 +323,34 @@ export function simulate(track: TrackId, profile: ProfileId, choices: Choices, s
     dropReceivable: (label) => {
       const i = receivables.findIndex((r) => r.label === label && !r.sold);
       if (i < 0) return false;
-      receivables.splice(i, 1);
+      const [r] = receivables.splice(i, 1);
+      for (const e of events) if (e.ref === r.id && e.voided === undefined) e.voided = lastDay;
       return true;
     },
     hasFlag: (name) => flags.has(name),
   };
 
-  // Det som följer med från tidigare kapitel: avtalade poster, fordringar som förfaller och lån som ska betalas.
+  // En fordran är inte kassa. Betalningen på förfallodagen blir en kassapost som pekar på fordran,
+  // och den ersätts om fakturan säljs eller krediteras innan dess.
+  function addReceivable(r: Receivable, cause = "receivable") {
+    receivables.push(r);
+    if (r.due <= HORIZON)
+      events.push({ id: `fordran-${r.id}`, day: r.due, amount: r.amount, label: `Betalning: ${r.label}`, status: "avtalat", cause, known: r.known, ref: r.id });
+  }
+  // Ett lån är en skuld tills återbetalningen faktiskt har gjorts. Återbetalningen kan skjutas upp men behåller sin ref.
+  function addDebt(d: Debt, cause = "debt") {
+    debts.push(d);
+    if (!d.scheduled && d.due <= HORIZON) {
+      d.scheduled = true;
+      events.push({ id: `lan-${d.id}`, day: d.due, amount: -d.amount, label: `Återbetalning: ${d.label}`, status: "avtalat", cause, known: d.day, ref: d.id });
+    }
+  }
+
+  // Det som följer med från tidigare kapitel: avtalade poster, fordringar och lån.
   if (carry) {
     for (const e of carry.events) events.push({ ...e });
-    carry.receivables.forEach((r, i) => {
-      if (r.due <= HORIZON) events.push({ id: `fordran-${r.due}-${i}`, day: r.due, amount: r.amount, label: `Betalning: ${r.label}`, status: "avtalat", cause: "carry", known: 0 });
-      else receivables.push({ ...r });
-    });
-    carry.debts.forEach((d, i) => {
-      if (d.due <= HORIZON) events.push({ id: `lan-${d.due}-${i}`, day: d.due, amount: -d.amount, label: `Återbetalning: ${d.label}`, status: "avtalat", cause: "carry", known: 0 });
-      else debts.push({ ...d });
-    });
+    for (const r of carry.receivables) addReceivable({ ...r }, "carry");
+    for (const d of carry.debts) addDebt({ ...d }, "carry");
   }
   const base = def.baseFor?.([...flags]) ?? {};
   const inflow = base.inflow ?? E.inflow;
@@ -389,7 +406,7 @@ export function simulate(track: TrackId, profile: ProfileId, choices: Choices, s
   at(0);
   if (k.noor && choices.offer !== "C") {
     ctx.say(13, `Innovationskontoret beviljade ${formatKr(GRANT)} i verifieringsmedel. Pengarna betalas ut mot redovisade kostnader, tidigast om fyra veckor.`, "action:noor");
-    receivables.push({ label: "Beviljade verifieringsmedel", amount: GRANT, due: 42, known: 13, grant: true });
+    addReceivable({ id: nextId("r"), label: "Beviljade verifieringsmedel", amount: GRANT, due: 42, known: 13, grant: true });
   }
 
   // Hemma.
@@ -437,13 +454,15 @@ export function simulate(track: TrackId, profile: ProfileId, choices: Choices, s
       offer: choices.offer,
       specialistTrust: relAt("specialist", DEAL_DAY),
       flags: [...flags].sort(),
-      openReceivables: receivables.filter((r) => !r.sold && !r.grant && r.known <= DEAL_DAY).reduce((a, r) => a + r.amount, 0),
+      openReceivables: receivables.filter((r) => !r.sold && !r.grant && r.known <= DEAL_DAY && r.due > DEAL_DAY).reduce((a, r) => a + r.amount, 0),
     };
   };
 
   for (let d = 1; d <= HORIZON; d++) {
     if (!isWeekend(d)) {
       at(d);
+      // Återbetalda privata lån går tillbaka till hushållets buffert.
+      for (const e of events) if (e.day === d && e.voided === undefined && e.ref && debts.find((x) => x.id === e.ref)?.lender === "privat") privateCash += -e.amount;
       const bal = projectBalance(START, events, d)[d].balance;
       if (bal < 0) resolveCrisis(d, -bal);
       for (const r of reqDefs.filter((x) => x.day === d)) {
@@ -546,6 +565,7 @@ export function simulate(track: TrackId, profile: ProfileId, choices: Choices, s
         .filter((y) => y.x.amount - y.fee >= gap)
         .sort((a, b) => a.x.amount - b.x.amount)[0];
       r.x.sold = { day: d, net: r.x.amount - r.fee, fee: r.fee };
+      for (const e of events) if (e.ref === r.x.id && e.voided === undefined) e.voided = d;
       events.push({ id: `crisis-${d}-fakturakop`, day: d, amount: r.x.amount - r.fee, label: `Såld faktura: ${r.x.label}`, status: "bokfört", cause: "choice:crisis", known: d });
       ctx.say(d, `Du sålde fakturan ”${r.x.label}” till ett finansbolag. Ni fick ${formatKr(r.x.amount - r.fee)} samma dag. Avgiften var ${formatKr(r.fee)}.`, "choice:crisis");
     }
@@ -587,6 +607,7 @@ export function simulate(track: TrackId, profile: ProfileId, choices: Choices, s
     failedAssumptions,
     crises,
     debts,
+    people: { ...people, [def.motpart.name]: relations.motpart.end },
     requests,
     flags: [...new Set([...flags, `k${ch}-klar`])].sort(),
     needsWarning: warn,
@@ -673,29 +694,58 @@ export function monthlyFixed(track: TrackId, flags: string[], chapter = 2): { la
   return [monday, { label: E.running.label, amount: kr(E.running.amount) }];
 }
 
+/** Är lånet återbetalt till och med dag `day`? En uppskjuten återbetalning räknas först när den görs. */
+export function debtRepaidBy(o: Outcome, d: Debt, day: number): boolean {
+  return o.events.some((e) => e.ref === d.id && e.voided === undefined && e.day <= day);
+}
+
+/** Lån som är kända och inte återbetalda dag `day`, grupperade per förfallodag. */
+export function outstandingDebts(o: Outcome, day: number): Debt[] {
+  return o.debts.filter((d) => d.day <= day && !debtRepaidBy(o, d, day));
+}
+
+/** Nästa planerade återbetalning för ett lån: den uppskjutna dagen om den flyttats, annars förfallodagen. */
+export function debtDueDay(o: Outcome, d: Debt): number {
+  const e = o.events.find((x) => x.ref === d.id && x.voided === undefined);
+  return e ? e.day : d.due;
+}
+
+/** Fordringar som är kända, obetalda och osålda dag `day`. */
+export function openReceivablesAt(o: Outcome, day: number): Receivable[] {
+  return o.receivables.filter((r) => r.known <= day && !(r.sold && r.sold.day <= day) && !(r.due <= Math.min(day, HORIZON)));
+}
+
 /**
  * Det grundaren kan räkna med efter spelets två veckor, om inget nytt händer:
  * avtalade poster efter dag 14, fordringar som betalas i tid, lån som ska betalas tillbaka
  * och nästa månads fasta kostnader (förfallet dag 4 och dag 7 kommer igen fyra veckor senare).
+ * Saldot räknas vid varje dags slut, som i resten av spelet.
  */
 export function outlook(track: TrackId, o: Outcome, until = OUTLOOK_DAY): Outlook {
   const start = o.series[HORIZON].balance;
   const lines: Outlook["lines"] = [];
-  for (const e of o.events) if (e.voided === undefined && e.day > HORIZON && e.day <= until) lines.push({ label: e.label.replace(/ \(försenad\)$/, ""), amount: e.amount, day: e.day, kind: "avtalat" });
-  for (const r of o.receivables) if (!r.sold && r.due <= until) lines.push({ label: r.label, amount: r.amount, day: r.due, kind: "fordran" });
-  for (const d of o.debts) if (d.due <= until) lines.push({ label: `Återbetalning: ${d.label}`, amount: -d.amount, day: d.due, kind: "lan" });
+  const isDebt = (ref?: string) => !!ref && o.debts.some((d) => d.id === ref);
+  for (const e of o.events)
+    if (e.voided === undefined && e.day > HORIZON && e.day <= until)
+      lines.push({ label: e.label.replace(/ \(försenad\)$/, ""), amount: e.amount, day: e.day, kind: isDebt(e.ref) ? "lan" : "avtalat" });
+  for (const r of openReceivablesAt(o, HORIZON)) if (r.due > HORIZON && r.due <= until) lines.push({ label: r.label, amount: r.amount, day: r.due, kind: "fordran" });
+  for (const d of outstandingDebts(o, HORIZON))
+    if (!o.events.some((e) => e.ref === d.id && e.voided === undefined) && d.due <= until) lines.push({ label: `Återbetalning: ${d.label}`, amount: -d.amount, day: d.due, kind: "lan" });
   const fixed = monthlyFixed(track, o.flags, o.chapter);
   for (const [i, f] of fixed.entries()) {
     for (let day = (i === 0 ? 4 : 7) + 28; day <= until; day += 28) lines.push({ label: f.label, amount: -f.amount, day, kind: "fast" });
   }
   lines.sort((a, b) => a.day - b.day || a.amount - b.amount);
+  const days: { day: number; balance: Ore }[] = [];
   let bal = start;
-  let lowest = { day: HORIZON, balance: start };
   for (const l of lines) {
     bal += l.amount;
-    if (bal < lowest.balance) lowest = { day: l.day, balance: bal };
+    if (days.length && days[days.length - 1].day === l.day) days[days.length - 1].balance = bal;
+    else days.push({ day: l.day, balance: bal });
   }
-  return { day: until, start, lines, end: bal, lowest };
+  const firstGap = days.find((x) => x.balance < 0) ?? null;
+  const lowest = days.reduce((m, x) => (x.balance < m.balance ? x : m), { day: HORIZON, balance: start });
+  return { day: until, start, lines, end: bal, lowest, firstGap, days };
 }
 
 /** Det som följer med till nästa kapitel. Poster efter dag 14 flyttas fram 14 dagar. */
@@ -716,8 +766,12 @@ export function carryFrom(track: TrackId, o: Outcome): Carry {
         known: Math.max(0, (e.known ?? 0) - shift),
         expectedDay: e.expectedDay === undefined ? undefined : Math.max(0, e.expectedDay - shift),
       })),
-    receivables: o.receivables.filter((r) => !r.sold).map((r) => ({ ...r, due: r.due - shift, known: Math.max(0, r.known - shift) })),
-    debts: o.debts.map((d) => ({ ...d, due: d.due - shift, day: 0 })),
+    receivables: openReceivablesAt(o, HORIZON).map((r) => ({ ...r, due: r.due - shift, known: Math.max(0, r.known - shift) })),
+    debts: outstandingDebts(o, HORIZON).map((d) => {
+      const e = o.events.find((x) => x.ref === d.id && x.voided === undefined);
+      return e ? { ...d, due: e.day - shift, day: 0, scheduled: true } : { ...d, due: d.due - shift, day: 0, scheduled: false };
+    }),
+    people: { ...o.people },
     flags: [...o.flags],
     binds: o.binds.map((b) => ({ ...b })),
     proofs: o.proofs.map((b) => ({ ...b })),
@@ -736,6 +790,7 @@ export function freshCarry(track: TrackId, chapter: number): Carry {
     events: [],
     receivables: [],
     debts: [],
+    people: {},
     flags: [],
     binds: [],
     proofs: [],
@@ -760,6 +815,8 @@ export interface Opening {
   gap: Ore;
   bridge: Ore;
   nextInflow: CashEvent | null;
+  /** Kapitlets planerade inbetalning, den som kan bli sen. Etiketten följer kapitlets egna flöden. */
+  inflow: { label: string; payer: string; day: number; amount: Ore };
 }
 
 export function opening(track: TrackId, chapter: number, carry: Carry | null): Opening {
@@ -778,5 +835,6 @@ export function opening(track: TrackId, chapter: number, carry: Carry | null): O
     gap: Math.max(0, -balanceMonday),
     bridge: kr(chapterDef(track, chapter).econ.bridge),
     nextInflow: events.find((e) => e.day > 4 && e.amount > 0) ?? null,
+    inflow: { label: o.base.inflow.label, payer: o.base.inflow.payer, day: 11, amount: kr(o.base.inflow.amount) },
   };
 }

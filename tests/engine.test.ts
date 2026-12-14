@@ -193,7 +193,7 @@ describe("simuleringen över alla kombinationer", () => {
     expect(by("privat").amount).toBe(kr(25000));
     expect(by("faktura").available).toBe(false);
     // ett förfall som redan skjutits upp kan inte skjutas upp igen, och Hedvig nås inte dag 11
-    const again = crisisOptions({ track: "livsmedel", day: 11, gap: kr(80000), outflows: [{ ...out("base-4-mandag-flytt4", 58000), day: 11 }], receivables: [{ label: "Grossisten", amount: kr(96000), due: 39, known: 8 }], privateCash: kr(15000) });
+    const again = crisisOptions({ track: "livsmedel", day: 11, gap: kr(80000), outflows: [{ ...out("base-4-mandag-flytt4", 58000), day: 11 }], receivables: [{ id: "r-test", label: "Grossisten", amount: kr(96000), due: 39, known: 8 }], privateCash: kr(15000) });
     const by2 = (id: string) => again.find((o) => o.id === id)!;
     expect(by2("anstand").available).toBe(false);
     expect(by2("hedvig").available).toBe(false);
@@ -313,5 +313,95 @@ describe("kapitel 1, 3 och 4", () => {
         expect(status(grans)).not.toBe("brutet");
         expect(grans.medals).toContain("Mandat som höll");
       }
+  });
+});
+
+// ---------- Granskning 0.4.0: fordringar, lån och kassagap ----------
+
+describe("fordringar och lån över kapitelgränsen", () => {
+  const base: Choices = { preBoard: "prognos", board: "tidig", actions: [], offer: "C", mandate: "grans", home: "inget" };
+  const paid = (o: ReturnType<typeof simulate>, id: string) => o.events.filter((e) => e.ref === id && e.voided === undefined);
+
+  it("en överförd faktura med förfall dag 11 kan säljas före förfallodagen, och betalningen ersätts exakt en gång", async () => {
+    const { freshCarry } = await import("../src/engine/sim");
+    for (const t of ["medtech", "livsmedel", "digital"] as TrackId[]) {
+      const carry = freshCarry(t, 3);
+      carry.cash = kr(1000); // kassan räcker inte till måndagens förfall dag 4
+      carry.receivables = [
+        { id: "r2-1", label: "Faktura från förra kapitlet, dag 11", amount: kr(300000), due: 11, known: 0 },
+        { id: "r2-2", label: "Faktura från förra kapitlet, dag 18", amount: kr(400000), due: 18, known: 0 },
+      ];
+      const probe = simulate(t, "forskare", base, 1, carry);
+      const first = probe.crises[0];
+      expect(first.options.find((x) => x.id === "faktura")!.available).toBe(true);
+      const o = simulate(t, "forskare", { ...base, crises: { [first.day]: "faktura" } }, 1, carry);
+      const sold = o.receivables.filter((r) => r.sold);
+      expect(sold).toHaveLength(1);
+      expect(sold[0].sold!.day).toBe(first.day);
+      // Den sålda fakturan betalas inte en gång till på förfallodagen.
+      expect(paid(o, sold[0].id)).toHaveLength(0);
+      expect(o.events.filter((e) => e.label.startsWith("Såld faktura")).length).toBe(1);
+      // Den andra fakturan finns kvar: dag 11 betalas i kapitlet, dag 18 följer med som fordran.
+      const other = o.receivables.find((r) => !r.sold)!;
+      if (other.due <= HORIZON) expect(paid(o, other.id)).toHaveLength(1);
+      else expect(paid(o, other.id)).toHaveLength(0);
+    }
+  });
+
+  it("en överförd faktura med förfall dag 18 följer med som fordran och betalas inte i kapitlet", async () => {
+    const { freshCarry, carryFrom } = await import("../src/engine/sim");
+    const carry = freshCarry("livsmedel", 3);
+    carry.receivables = [{ id: "r2-9", label: "Faktura dag 18", amount: kr(50000), due: 18, known: 0 }];
+    const o = simulate("livsmedel", "forskare", base, 2, carry);
+    expect(paid(o, "r2-9")).toHaveLength(0);
+    const next = carryFrom("livsmedel", o);
+    expect(next.receivables.find((r) => r.id === "r2-9")!.due).toBe(4);
+  });
+
+  it("ett lån står kvar som skuld tills det faktiskt är betalt, också när återbetalningen skjuts upp", async () => {
+    const { freshCarry, outstandingDebts, debtDueDay } = await import("../src/engine/sim");
+    const carry = freshCarry("digital", 3);
+    carry.cash = kr(1000);
+    carry.debts = [{ id: "d2-1", label: "Ägarlån från Hedvig", amount: kr(20000), due: 4, day: 0, lender: "hedvig" }];
+    const o = simulate("digital", "forskare", { ...base, crises: { 4: "anstand" } }, 1, carry);
+    const debt = o.debts.find((d) => d.id === "d2-1")!;
+    const moved = debtDueDay(o, debt);
+    if (moved > 4) {
+      expect(outstandingDebts(o, 4).some((d) => d.id === "d2-1")).toBe(true);
+      expect(outstandingDebts(o, moved).some((d) => d.id === "d2-1")).toBe(false);
+    } else {
+      expect(outstandingDebts(o, 4).some((d) => d.id === "d2-1")).toBe(false);
+    }
+  });
+});
+
+describe("prognosen efter dag 14", () => {
+  it("första kassagapet är den första dagen med negativt saldo vid dagens slut, och det lägsta saldot är aldrig högre", async () => {
+    const { outlook, freshCarry } = await import("../src/engine/sim");
+    const base: Choices = { preBoard: "prognos", board: "tidig", actions: [], offer: "C", mandate: "grans", home: "inget" };
+    let gaps = 0;
+    for (const t of ["medtech", "livsmedel", "digital"] as TrackId[])
+      for (const ch of [1, 2, 3, 4])
+        for (const cash of [kr(0), kr(20000), kr(200000)]) {
+          const carry = freshCarry(t, ch);
+          carry.cash = cash;
+          const o = simulate(t, "forskare", base, 3, carry);
+          const ol = outlook(t, o);
+          // räkna om saldot dag för dag ur raderna
+          let bal = ol.start;
+          let first: number | null = null;
+          for (let d = HORIZON + 1; d <= ol.day; d++) {
+            bal += ol.lines.filter((l) => l.day === d).reduce((a, l) => a + l.amount, 0);
+            if (first === null && bal < 0) first = d;
+          }
+          expect(ol.firstGap?.day ?? null).toBe(first);
+          if (ol.firstGap) {
+            gaps++;
+            expect(ol.lowest.balance).toBeLessThanOrEqual(ol.firstGap.balance);
+            expect(ol.lowest.day).toBeGreaterThanOrEqual(ol.firstGap.day);
+          }
+          expect(bal).toBe(ol.end);
+        }
+    expect(gaps).toBeGreaterThan(0);
   });
 });

@@ -119,11 +119,22 @@ export function choicesOf(g: Game): Choices | null {
   };
 }
 
-/** Utfallet givet alla beslut hittills. Vad spelaren får se styrs av `day` och händelsernas `known`. */
+const outcomes = new WeakMap<Game, { sig: string; o: Outcome | null }>();
+
+/** Utfallet givet alla beslut hittills. Vad spelaren får se styrs av `day` och händelsernas `known`.
+ *  Utfallet räknas en gång per spelläge och uppsättning beslut. Ett läge som ändras under `apply`
+ *  får nya beslut och räknas därför om. */
 export function outcomeOf(g: Game): Outcome | null {
   const c = choicesOf(g);
-  return c ? simulate(g.track, g.profile, c, g.seed, g.carry ?? freshCarry(g.track, g.chapter)) : null;
+  const sig = JSON.stringify([g.chapter, c]);
+  const hit = outcomes.get(g);
+  if (hit && hit.sig === sig) return hit.o;
+  const o = c ? simulate(g.track, g.profile, c, g.seed, g.carry ?? freshCarry(g.track, g.chapter)) : null;
+  outcomes.set(g, { sig, o });
+  return o;
 }
+
+const lcFirst = (x: string) => (/^[A-ZÅÄÖ][a-zåäö]/.test(x) && !/^(Hedvig|Alex|Teo)/.test(x) ? x.charAt(0).toLowerCase() + x.slice(1) : x);
 
 function fail(msg: string): never {
   throw new Error(msg);
@@ -291,8 +302,28 @@ export function step(g: Game, cmd: Command): Game {
   return normalize(apply(g, cmd));
 }
 
+const COMMAND_FIELDS: Record<Command["t"], string[]> = {
+  pre: ["v"], board: ["v"], act: ["v"], endBlocks: [], predict1: ["v"], decide: ["offer", "mandate", "home"], next: [],
+  crisis: ["day", "v"], reply: ["id", "v"], warning: ["v"], predict2: ["v"], deal: ["v"], chapter: [],
+};
+
+/** Kontrollera att något ser ut som en sparfil innan den spelas upp. Felbeskeden ska gå att förstå utan kod. */
+export function validateSave(x: unknown): SaveFile {
+  if (!x || typeof x !== "object") fail("Det här är ingen sparfil från spelet.");
+  const s = x as Partial<SaveFile>;
+  if (typeof s.v !== "number" || !Array.isArray(s.commands)) fail("Det här är ingen sparfil från spelet.");
+  if (s.v < SAVE_VERSION) fail(`Sparfilen kommer från en äldre version av spelet (version ${s.v}). Den här versionen läser version ${SAVE_VERSION}, och äldre genomspel går inte att spela upp.`);
+  if (s.v > SAVE_VERSION) fail(`Sparfilen kommer från en nyare version av spelet (version ${s.v}). Ladda om sidan och försök igen.`);
+  if (s.content !== undefined && s.content !== CONTENT_VERSION) fail(`Sparfilen hör till innehållet ”${s.content}”. Den här versionen har innehållet ”${CONTENT_VERSION}”.`);
+  s.commands.forEach((c, i) => {
+    if (!c || typeof c !== "object" || !(c.t in COMMAND_FIELDS)) fail(`Kommando ${i + 1} i sparfilen är okänt.`);
+    for (const f of COMMAND_FIELDS[c.t as Command["t"]]) if (!(f in c)) fail(`Kommando ${i + 1} (${c.t}) saknar fältet ${f}.`);
+  });
+  return { ...(s as SaveFile), content: s.content ?? CONTENT_VERSION };
+}
+
 export function replay(save: SaveFile): Game {
-  if (save.v !== SAVE_VERSION) fail(`Sparfilen har version ${save.v}, spelet läser version ${SAVE_VERSION}`);
+  validateSave(save);
   if (!["livsmedel", "medtech", "digital"].includes(save.track)) fail("Okänt spår i sparfilen");
   if (save.profile !== "forskare" && save.profile !== "bransch") fail("Okänd profil i sparfilen");
   if (!Number.isSafeInteger(save.seed)) fail("Ogiltigt frö i sparfilen");
@@ -332,12 +363,13 @@ export function rewindPoints(g: Game): { label: string; keep: number }[] {
     }
     if (ch !== g.chapter) return;
     if (c.t === "crisis") out.push({ label: `Kassan dag ${c.day}`, keep: i });
-    if (c.t === "reply" && c.v !== "ignorera") out.push({ label: `Svaret till ${requestFrom(g, c.id)}`, keep: i });
+    if (c.t === "reply") out.push({ label: c.v === "ignorera" ? `Förfrågan från ${requestFrom(g, c.id)}, som du inte svarade på` : `Svaret till ${requestFrom(g, c.id)}`, keep: i });
     if (c.t === "warning") out.push({ label: "Tisdagens samtal", keep: i });
     if (c.t === "predict2") out.push({ label: "Fredagens möte", keep: i + 1 });
   });
-  if (g.chapter > 1) out.push({ label: `Början av kapitel ${g.chapter}`, keep: chStart });
-  return out;
+  if (g.chapter > 1) out.push({ label: `Början av kapitlet`, keep: chStart });
+  // Etiketten säger vilket kapitel punkten hör till.
+  return out.map((p) => ({ ...p, label: `Kapitel ${g.chapter}: ${lcFirst(p.label)}` }));
 }
 
 function requestFrom(g: Game, id: string): string {
