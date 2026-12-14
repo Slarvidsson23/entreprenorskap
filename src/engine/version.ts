@@ -4,7 +4,7 @@
  * med den versionen eller senare. På så sätt fortsätter äldre sparfiler att gå att spela upp.
  * Se docs/sparfil.md.
  */
-export const CONTENTS = ["sasong-1", "sasong-1.1"] as const;
+export const CONTENTS = ["sasong-1", "sasong-1.1", "sasong-1.2"] as const;
 export const CONTENT_VERSION: string = CONTENTS[CONTENTS.length - 1];
 
 /** Har innehållet `c` (en sparfils version) med det som infördes i `since`? */

@@ -21,6 +21,12 @@ import { Store, newId, KEY, type Slot } from "./storage";
 import { termsIn, GLOSSARY, SCENE_TERMS, type Term } from "./glossary";
 import { roleView, roleClick, roleSubmit, startRole, resumeRole, hasSavedRole } from "./roleplay";
 import { exerciseView, exerciseClick, exerciseSubmit, exerciseInput, inExercise, openList, openGuided, openHandledare, openPerspectives, openTask } from "./exercises";
+import { originOf, selfPromiseStatus } from "../engine/origin";
+import { themeFor } from "../engine/mentor";
+import { RARITIES } from "../engine/rarities";
+import { readMemory, writeMemory, nextAnecdote, anecdoteHtml, margitButton, guideHtml, guideFor } from "./companion";
+import { season0View, choose as s0choose, back as s0back, clean as s0clean, type S0State } from "./season0";
+import { gameFromOrigin } from "../engine/campaign";
 import type { Board, Home, Mandate, Offer, Outcome, PreBoard, Prediction, Prediction2, ProfileId, LifeId, TrackId, CrisisChoice, WarningChoice, DealChoice, PersonKey } from "../engine/types";
 
 // ---------------- Tillstånd och lagring ----------------
@@ -45,6 +51,114 @@ let pendingConfirm: { what: string; go: () => void } | null = null;
 let pendingPartial: { game: Game; name: string } | null = null;
 /** Rollövningen ligger vid sidan av säsongen och rör inte det sparade genomspelet. */
 let roleMode = false;
+/** Säsong 0 pågår: valen sparas som utkast tills säsong 1 börjar. */
+let s0: S0State | null = null;
+/** Samlingen av rariteter visas. */
+let rarMode = false;
+/** Margits berättelse som är öppen i den här scenen. */
+let margitOpen: { key: string; html: string } | null = null;
+
+// ---------------- Margit, handledning och rariteter ----------------
+
+const RAR_KEY = "entreprenorskapslyftet-v4-rariteter";
+function collection(): string[] {
+  try {
+    const x = JSON.parse(localStorage.getItem(RAR_KEY) ?? "[]");
+    return Array.isArray(x) ? x.filter((v) => typeof v === "string") : [];
+  } catch {
+    return [];
+  }
+}
+function collect(ids: string[]) {
+  const have = collection();
+  const add = ids.filter((i) => !have.includes(i));
+  if (!add.length) return;
+  try {
+    localStorage.setItem(RAR_KEY, JSON.stringify([...have, ...add]));
+  } catch {
+    /* sparas inte i den här webbläsaren */
+  }
+}
+/** Rariteter som har visat sig fram till i dag. Framtida dagar räknas inte, även om utfallet redan är uträknat. */
+function foundNow(g: Game): string[] {
+  const out = new Set<string>();
+  for (const r of RARITIES) if (!r.uiOnly && g.carry?.flags.includes(r.flag)) out.add(r.id);
+  const o = outcomeOf(g);
+  if (o && g.offer) {
+    const shown = (id: string) => o.requests.some((r) => r.id === id && r.day <= g.day);
+    if (shown("rar-hundrast")) out.add("hund");
+    if (shown("rar-dubbel")) out.add("dubbel");
+    if (shown("rar-ottilia")) out.add("ottilia");
+    if (shown("rar-kronan")) out.add("kronan");
+    if (shown("rk-intervju") && o.flags.includes("rar-vega")) out.add("vega");
+  }
+  return [...out];
+}
+const guideKey = () => `${slot.id}:guidad`;
+const isGuided = () => !!game && store.drafts()[guideKey()]?.on === "1";
+const memKey = () => `${slot.id}:margit`;
+const sceneKey = () => (game ? `${game.chapter}:${game.phase}:${game.day}:${game.phase === "request" ? pendingRequest(game)?.id ?? "" : ""}` : "s0");
+function originFlags(g: Game | null): string[] {
+  return g?.origin ? originOf(g.origin).flags : [];
+}
+function askMargit(auto?: string) {
+  const mem = readMemory(store.drafts()[memKey()]);
+  const req = game && game.phase === "request" ? pendingRequest(game) : null;
+  const theme = themeFor(game ? game.phase : "s0", req ? { id: req.id, from: req.from } : null);
+  const r = nextAnecdote(mem, theme, game?.chapter ?? 1);
+  if (auto) r.memory.seen = [...r.memory.seen, auto];
+  store.setDraft(memKey(), writeMemory(r.memory));
+  if (r.isLast) collect(["margit"]);
+  margitOpen = { key: sceneKey(), html: anecdoteHtml(r.a, r.opener, r.isLast) };
+}
+/** Margit hör av sig själv vid några tillfällen, om du har träffat henne i säsong 0. */
+function autoMargit() {
+  if (!game || isGuided() || (margitOpen && margitOpen.key === sceneKey())) return;
+  const flags = originFlags(game);
+  if (!flags.includes("margit") && !flags.includes("margit-sen")) return;
+  const mem = readMemory(store.drafts()[memKey()]);
+  const req = game.phase === "request" ? pendingRequest(game) : null;
+  const when =
+    game.phase === "crisis" ? "kris" :
+    flags.includes("margit-sen") ? null :
+    game.chapter === 1 && game.phase === "preboard" ? "start" :
+    game.chapter === 1 && game.phase === "deal" ? "mote" :
+    req?.id === "rk-behov" ? "rekrytering" :
+    game.chapter === 4 && game.phase === "end" ? "slut" : null;
+  if (when && !mem.seen.includes(when)) askMargit(when);
+}
+function companionHtml(): string {
+  if (!game) return "";
+  const guide = isGuided() ? guideFor(game.phase, T(), { blocks: blocksFor(game), from: game.phase === "request" ? pendingRequest(game)?.from : undefined }) : null;
+  const open = margitOpen && margitOpen.key === sceneKey() ? margitOpen.html : "";
+  return (guide ? guideHtml(guide) : "") + margitButton() + open;
+}
+
+const S0_KEY = "s0";
+function s0Saved(): S0State | null {
+  try {
+    const raw = store.drafts()[S0_KEY]?.picks;
+    if (!raw) return null;
+    return { picks: s0clean(JSON.parse(raw)), last: null };
+  } catch {
+    return null;
+  }
+}
+function s0Persist() {
+  store.setDraft(S0_KEY, s0 ? { picks: JSON.stringify(s0.picks) } : null);
+}
+
+function raritiesView(): string {
+  const have = collection();
+  return `<p class="chapter-tag">Rariteter · ${have.length} av ${RARITIES.length} hittade</p>
+    <h2 tabindex="-1">Rariteter</h2>
+    <p>Sällsynta saker som kan hända i en säsong. De flesta kräver ett visst val i säsong 0, lite tur och ett beslut i rätt ögonblick. Margit har ledtrådar, om du lyssnar.</p>
+    <ul class="rarities">${RARITIES.map((r) => have.includes(r.id)
+      ? `<li class="found"><b>${esc(r.name)}.</b> ${esc(r.found)}</li>`
+      : `<li class="hidden"><b>Inte hittad.</b> <span class="riddle">${esc(r.hint)}</span></li>`).join("")}</ul>
+    <p class="small">Samlingen sparas i den här webbläsaren och gäller alla genomspel.</p>
+    <div class="row"><button data-act="rar-leave">Till startsidan</button></div>`;
+}
 
 function newSeed(): number {
   return ((Math.floor(Math.random() * 2 ** 31) ^ Date.now()) >>> 0) || 1;
@@ -173,6 +287,25 @@ function render() {
     addGlossary("ovning");
     return;
   }
+  if (s0) {
+    $("#clock").textContent = "Säsong 0 · innan vecka 1";
+    $("#savestate").innerHTML = "";
+    document.body.dataset.stage = "s0";
+    const open = margitOpen && margitOpen.key === "s0" ? margitOpen.html : "";
+    $("#story").innerHTML = season0View(s0).replace(/(<\/h2>)/, `$1${margitButton()}${open}`);
+    $("#side").innerHTML = "";
+    $("#savebox").innerHTML = "";
+    return;
+  }
+  if (rarMode) {
+    $("#clock").textContent = "Rariteter";
+    $("#savestate").innerHTML = "";
+    document.body.dataset.stage = "rar";
+    $("#story").innerHTML = raritiesView();
+    $("#side").innerHTML = "";
+    $("#savebox").innerHTML = "";
+    return;
+  }
   if (roleMode) {
     $("#clock").textContent = "Rollövning · medicinteknik, kapitel 3";
     $("#savestate").innerHTML = "";
@@ -194,7 +327,11 @@ function render() {
   // På smala skärmar ligger sidopanelen under berättelsen. Länken tar spelaren dit vid besluten.
   const jump = side && ["decide", "crisis", "request", "deal", "warning", "blocks", "board", "preboard"].includes(phase)
     ? `<p class="jump-row"><a class="jump button" href="#side">Kassa och kalender</a></p>` : "";
-  $("#story").innerHTML = conflictBox() + confirmBox() + (notice ? `<p class="notice" role="alert">${esc(notice)}</p>` : "") + VIEWS[phase]().replace(/(<\/h2>)/, `$1${jump}`);
+  if (game) {
+    autoMargit();
+    collect(foundNow(game));
+  }
+  $("#story").innerHTML = conflictBox() + confirmBox() + (notice ? `<p class="notice" role="alert">${esc(notice)}</p>` : "") + VIEWS[phase]().replace(/(<\/h2>)/, `$1${jump}${companionHtml()}`);
   $("#side").innerHTML = side;
   addGlossary(phase);
   $("#savebox").innerHTML = game ? saveBox() : "";
@@ -295,27 +432,37 @@ const VIEWS: Record<Game["phase"] | "start", () => string> = {
       ${older.map((x) => `<li><span>${esc(x.name)}${x.savedAt ? ` <span class="small">· ${esc(when(x.savedAt))}</span>` : ""}</span> <button class="small-btn" data-open="${esc(x.id)}">Öppna</button></li>`).join("")}</ul>
       <p class="small">Ett genomspel hamnar här när du börjar om, spelar om eller läser in ett annat. De tolv senaste sparas.</p></details>` : ""}
     <details class="import"><summary>Läs in sparfil</summary>${importFields("start")}</details>
-    <div class="note role-card guided-card"><p><b>Första gången? Prova ett guidat kundbeslut.</b> Cirka 25 minuter. Du lär dig läsa situationen: vem som bestämmer, vad som finns på kontot och vad du vet och inte vet. Sedan formulerar du ditt eget besked till Petra och får återkoppling. Till sist löser du en ny situation i ett annat bolag utan stöd.</p>
-      <div class="row"><button class="primary" data-act="ex-guided">Börja den guidade starten</button><button data-act="ex-list">Alla övningar</button><button class="ghost" data-act="ex-handledare">För handledare</button></div></div>
-    <div class="note role-card"><p><b>Rollövning: Pengar, kontroll och nästa bevis.</b> Ett fristående möte på cirka 15 minuter. Spela grundaren eller investeraren, ensam eller två på samma skärm, eller följ mötet som affärsängel, medinvesterare, innovationsstöd, styrelseledamot eller erfaren företagsledare. Säsongen påverkas inte.</p>
-      <div class="row"><button data-act="role-start">Börja rollövningen</button>${hasSavedRole() ? `<button class="ghost" data-act="role-resume">Fortsätt rollövningen</button>` : ""}</div></div>
-    <fieldset class="tracks"><legend>Välj bolag</legend>
+    <section class="paths" aria-labelledby="h-paths"><h3 id="h-paths">Tre sätt att börja</h3>
+    <div class="path-grid">
+      <div class="path"><p class="path-n">1</p><h4>Säsong 0: Innan bolaget</h4><p>Åtta korta scener från mars till kvällen före vecka 1. Du väljer idén, varifrån du kommer, hur du ska leva, vad Alex säger, vad mer som finns i ditt liv, pengarna, var du träffar mentorn Margit och vad du lovar dig själv. Allt följer med in i säsong 1. Cirka 10–15 minuter.</p>
+        <div class="row"><button class="primary" data-act="s0-start">${s0Saved() ? "Fortsätt säsong 0" : "Börja med säsong 0"}</button></div></div>
+      <div class="path"><p class="path-n">2</p><h4>Guidad start</h4><p>Spela kapitel 1 på riktigt i bolaget du väljer nedan, med Margit bredvid dig. I varje scen står det vad du ska göra, varför det spelar roll och vad du ska titta efter. Du kan stänga av handledningen när du vill.</p>
+        <div class="row"><button data-act="begin-guided">Börja med handledning</button></div></div>
+      <div class="path"><p class="path-n">3</p><h4>Snabbstart</h4><p>Välj bolag, bakgrund och vardag själv nedan och börja direkt i vecka 1. Margit finns om du frågar henne.</p></div>
+    </div></section>
+    <fieldset class="tracks"><legend>Välj bolag (guidad start och snabbstart)</legend>
       ${TRACK_ORDER.map((id) => {
         const t = chapterDef(id, 1);
         return `<label class="card"><input type="radio" name="track" value="${id}" ${pick.track === id ? "checked" : ""}>
           <span class="t-name">${esc(t.name)}</span><span class="t-tag">${esc(t.tagline)}</span><span class="t-teaser">${esc(t.teaser)}</span></label>`;
       }).join("")}
     </fieldset>
-    <fieldset class="profiles"><legend>Vem är du?</legend>
+    <fieldset class="profiles"><legend>Vem är du? (snabbstart)</legend>
       ${(Object.keys(PROFILES) as ProfileId[]).map((id) => `<label class="card slim"><input type="radio" name="profile" value="${id}" ${pick.profile === id ? "checked" : ""}>
         <span class="t-name">${esc(PROFILES[id].name)}</span><span class="t-tag">${esc(PROFILES[id].line)}</span><span class="t-teaser">${esc(PROFILES[id].detail)}</span></label>`).join("")}
     </fieldset>
-    <fieldset class="profiles"><legend>Din vardag</legend>
+    <fieldset class="profiles"><legend>Din vardag (snabbstart)</legend>
       ${(Object.keys(LIFE) as LifeId[]).map((id) => `<label class="card slim"><input type="radio" name="life" value="${id}" ${pick.life === id ? "checked" : ""}>
         <span class="t-name">${esc(LIFE[id].name)}</span><span class="t-tag">${esc(LIFE[id].line)}</span></label>`).join("")}
     </fieldset>
     <p class="small">Vill du börja kort? Med <b>Hoppa till nästa beslut</b> under spelets dagar tar kapitel 1 cirka 10–15 minuter. Kapitlet slutar med ett löfte du har levererat eller inte, och ett besked från motparten.</p>
-    <div class="row"><button class="${saved ? "" : "primary"}" data-act="begin">${saved ? "Börja en ny säsong" : "Börja vecka 1"}</button></div>`;
+    <div class="row"><button data-act="begin">${saved ? "Börja en ny säsong med snabbstart" : "Snabbstart: börja vecka 1"}</button></div>
+    <div class="note role-card"><p><b>Övningar.</b> Träna det spelet kräver, utan att säsongen påverkas: en träningsrunda om kundbeslutet (25 minuter), pitch till fem mottagare, affärsidékort, testlogg och rekrytering.</p>
+      <div class="row"><button data-act="ex-guided">Träningsrundan</button><button data-act="ex-list">Alla övningar</button><button class="ghost" data-act="ex-handledare">För handledare</button></div></div>
+    <div class="note role-card"><p><b>Rollövning: Pengar, kontroll och nästa bevis.</b> Ett fristående möte på cirka 15 minuter. Spela grundaren eller investeraren, ensam eller två på samma skärm, eller följ mötet som affärsängel, medinvesterare, innovationsstöd, styrelseledamot eller erfaren företagsledare. Säsongen påverkas inte.</p>
+      <div class="row"><button data-act="role-start">Börja rollövningen</button>${hasSavedRole() ? `<button class="ghost" data-act="role-resume">Fortsätt rollövningen</button>` : ""}</div></div>
+    <div class="note role-card"><p><b>Rariteter: ${collection().length} av ${RARITIES.length} hittade.</b> Sällsynta saker som bara händer ibland. En del kräver ett visst val i säsong 0.</p>
+      <div class="row"><button class="ghost" data-act="rarities">Visa rariteter</button></div></div>`;
   },
 
   preboard: () => {
@@ -324,7 +471,7 @@ const VIEWS: Record<Game["phase"] | "start", () => string> = {
     return `<p class="chapter-tag">Kapitel ${info.n} av ${SEASON_LENGTH} · ${esc(info.title)} · ${esc(info.weeks)}</p>
       <h2 tabindex="-1">Om tolv minuter börjar styrelsemötet</h2>
       <p class="lead">${esc(info.theme)}</p>
-      ${game!.carry ? carriedBox() : `<p class="profile-line">${esc(PROFILES[game!.profile].line)} ${esc(LIFE[game!.life].line)}</p>`}
+      ${game!.carry ? carriedBox() : game!.origin ? originBox() : `<p class="profile-line">${esc(PROFILES[game!.profile].line)} ${esc(LIFE[game!.life].line)}</p>`}
       ${p(t.opening.slice(1))}
       ${situationMap()}
       <h3>Du hinner en sak innan mötet</h3>
@@ -397,6 +544,8 @@ const VIEWS: Record<Game["phase"] | "start", () => string> = {
     return `${dayEvents(fromDay(g), g.day - 1)}<h2 tabindex="-1">Kassan räcker inte i dag</h2>${p(CRISIS_OPENING(cap(dayLabel(g.day)), formatKr(c.balanceBefore), formatKr(due), formatKr(c.gap)))}
       <ul class="facts">${c.outflows.map((e) => `<li>${esc(e.label)}: ${formatKr(-e.amount)}</li>`).join("")}</ul>
       ${hedvigAway(g.day, g.chapter) ? `<p class="small">${esc(chapterInfo(g.chapter).hedvigAwayText)} Hon går inte att nå i dag.</p>` : ""}
+      ${originFlags(g).includes("alex-grans") ? `<p class="small">Du lovade Alex i april: inga pengar från sparkontot till bolaget utan att ni pratat först.</p>` : ""}
+      ${originFlags(g).includes("lofte-privat") ? `<p class="small">I anteckningsboken står det: ”Jag sätter inte in våra sparpengar i bolaget.”</p>` : ""}
       <div class="choices">${c.options.map((x) => choiceBtn("crisis", x.id, (x.available || x.id !== "faktura" ? CRISIS_TEXT[x.id].label(formatKr(x.amount)) : "Sälj en skickad faktura"), x.cost > 0 ? `${x.detail} Kostnad: ${formatKr(x.cost)}.` : x.detail, !x.available, x.available ? "" : x.why ?? "")).join("")}</div>`;
   },
 
@@ -759,6 +908,12 @@ function endView(): string {
       <pre>${esc(JSON.stringify({ spår: g.track, profil: g.profile, frö: g.seed, omvärld: o.world, vecka1: o.week1, kassaserie: o.series.map((x) => x.balance / 100) }, null, 2))}</pre></details>`;
 }
 
+/** Grundarkortet från säsong 0, överst i kapitel 1. */
+function originBox(): string {
+  const o = originOf(game!.origin!);
+  return `<details class="note origin" open><summary>Ditt grundarkort från säsong 0</summary><dl class="origin-card">${o.card.map((c) => `<dt>${esc(c.scene)}</dt><dd>${esc(c.carry)}</dd>`).join("")}</dl></details>`;
+}
+
 /** Det som följer med från förra kapitlet, överst i kapitlets första vy. */
 function carriedBox(): string {
   const c = game!.carry!;
@@ -823,8 +978,18 @@ function seasonLetter(o: Outcome): string {
       <div><h4>Hur väl stämde dina bedömningar?</h4><p>${of ? `${hits} av ${of} förutsägelser stämde. Du var i snitt ${avgConf} procent säker.` : "Inga förutsägelser."}</p><p class="small">${of ? esc(calibration(hits, of, avgConf)) : ""}</p></div>
       <div><h4>Vem tog kostnaden för dina beslut?</h4><p>${costs.length ? esc(cap(costs.join("; ")) + ".") : "Ingen bar en synlig kostnad den här säsongen."}</p></div>
     </div>
+    ${selfPromiseHtml(o)}
     ${o.proofs.length ? `<h4>Företagsbevis under säsongen</h4><ul class="facts">${o.proofs.map((pf) => `<li>Kapitel ${pf.chapter}: ${esc(pf.text)}</li>`).join("")}</ul>` : ""}
   </section>`;
+}
+
+function selfPromiseHtml(o: Outcome): string {
+  const sp = selfPromiseStatus(o.flags);
+  const found = foundNow(game!);
+  const lines: string[] = [];
+  if (sp) lines.push(`<p><b>Löftet till dig själv:</b> ”${esc(sp.text)}”. ${sp.kept ? "Du höll det hela säsongen." : "Du bröt det. Det står i kapitlets följder vilken dag."}</p>`);
+  if (found.length) lines.push(`<p><b>Rariteter den här säsongen:</b> ${found.map((id) => esc(RARITIES.find((r) => r.id === id)!.name)).join(", ")}.</p>`);
+  return lines.length ? `<div class="note self">${lines.join("")}</div>` : "";
 }
 
 const KIND: Record<string, string> = { avtalat: "avtalat", fordran: "fordran", lan: "lån", fast: "fast kostnad" };
@@ -1205,6 +1370,82 @@ document.addEventListener("click", (ev) => {
     focusTop();
     return;
   }
+  if (s0) {
+    if (d.s0) {
+      s0 = s0choose(s0, d.s0);
+      margitOpen = null;
+      s0Persist();
+    } else if (d.act === "s0-back") {
+      s0 = s0back(s0);
+      margitOpen = null;
+      s0Persist();
+    } else if (d.act === "s0-leave") {
+      s0 = null;
+      margitOpen = null;
+    } else if (d.act === "margit" || d.act === "margit-more") {
+      const mem = readMemory(store.drafts()["s0:margit"]);
+      const r = nextAnecdote(mem, "borja", 1);
+      store.setDraft("s0:margit", writeMemory(r.memory));
+      margitOpen = { key: "s0", html: anecdoteHtml(r.a, r.opener, r.isLast) };
+      if (r.isLast) collect(["margit"]);
+      render();
+      document.getElementById("margit-h")?.focus();
+      return;
+    } else if (d.act === "margit-close") {
+      margitOpen = null;
+    } else if (d.act === "s0-begin") {
+      const picks = s0.picks;
+      confirmReplace("Börja säsong 1", () => {
+        const g = gameFromOrigin(picks, newSeed());
+        s0 = null;
+        margitOpen = null;
+        store.setDraft(S0_KEY, null);
+        replaceWith(g, freshName(g.track));
+        render(); focusTop();
+      });
+      return;
+    }
+    render(); focusTop();
+    return;
+  }
+  if (d.act === "s0-start") {
+    s0 = s0Saved() ?? { picks: {}, last: null };
+    margitOpen = null;
+    render(); focusTop();
+    return;
+  }
+  if (d.act === "rarities" || d.act === "rar-leave") {
+    rarMode = d.act === "rarities";
+    render(); focusTop();
+    return;
+  }
+  if (d.act === "margit" || d.act === "margit-more") {
+    askMargit();
+    render();
+    document.getElementById("margit-h")?.setAttribute("tabindex", "-1");
+    document.getElementById("margit-h")?.focus();
+    return;
+  }
+  if (d.act === "margit-close") {
+    margitOpen = null;
+    render();
+    (document.querySelector(".margit-btn") as HTMLElement | null)?.focus();
+    return;
+  }
+  if (d.act === "guide-off" && game) {
+    store.setDraft(guideKey(), null);
+    render(); focusTop();
+    return;
+  }
+  if (d.act === "begin-guided") {
+    pick.track = ((document.querySelector("input[name=track]:checked") as HTMLInputElement | null)?.value as TrackId) ?? pick.track;
+    confirmReplace("Börja en guidad säsong", () => {
+      replaceWith(newGame(pick.track, "bransch", newSeed(), 1, undefined, "heltid"), `${freshName(pick.track)}, guidad`);
+      store.setDraft(guideKey(), { on: "1" });
+      render(); focusTop();
+    });
+    return;
+  }
   if (d.act === "begin") {
     pick.track = ((document.querySelector("input[name=track]:checked") as HTMLInputElement | null)?.value as TrackId) ?? pick.track;
     pick.profile = ((document.querySelector("input[name=profile]:checked") as HTMLInputElement | null)?.value as ProfileId) ?? pick.profile;
@@ -1329,7 +1570,7 @@ document.addEventListener("click", (ev) => {
   } else if (d.act === "new-world") {
     const g0 = game!;
     confirmReplace("Spela samma bolag i en ny omvärld", () => {
-      replaceWith(newGame(g0.track, g0.profile, newSeed(), 1, undefined, g0.life), freshName(g0.track));
+      replaceWith(newGame(g0.track, g0.profile, newSeed(), 1, undefined, g0.life, g0.origin), freshName(g0.track));
       render(); focusTop();
     });
   } else if (d.act === "restart") {

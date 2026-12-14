@@ -132,6 +132,7 @@ Motbudet godtas i det här läget: **nej**.
 
 ### Förfrågningar
 
+- *fredag dag 1, Alex, din partner.* (Från innehållsversion sasong-1.2.) Fredag 07.15. Alex har kontoutdraget från sparkontot på köksbänken. – Du har inte tagit ut någon lön sedan maj. När tänkte du säga hur det går? Svar: berätta allt: kassan, måndagens förfall och vad du inte vet (Det tar en halvtimme före förskolan.); säg att det går bra (Det går fort.); eller inget svar.
 - *onsdag dag 6, Alex, din partner.* Onsdag 18.40. Alex håller upp telefonen med en bild på en röd stuga. – Mina syskon har bokat stugan vecka 6. Kan du vara ledig hela veckan? På riktigt ledig. Jag måste svara dem i kväll. Svar: lova att vara ledig hela vecka 6 (Någon annan behöver kunna fatta beslut den veckan.); säg att du jobbar två timmar om dagen därifrån (Alex vet vad som gäller.); eller inget svar.
 - *onsdag dag 6, Vera Holm, vd för Siktlinje.* Onsdag 13.15. Vera Holm på Siktlinje ringer. – Vi har en monter på Logistikdagarna i vecka 4. Den är för stor för oss. Vill ni dela? 12 000 kr, betalning måndag dag 11. Grossisterna går förbi alla montrar. Svar: dela montern med Siktlinje (12 000 kr måndag dag 11. Ni står bredvid en konkurrent i två dagar.); tacka nej (Inga pengar ut.); eller inget svar.
 - *torsdag dag 7, Hedvig Marklund, styrelseordförande och delägare.* Torsdag 07.55. Hedvig mejlar från en flygplats. – Skicka en kassaprognos för åtta veckor före lunch. Jag läser den på planet. Jag vill se när pengarna tar slut om inget nytt kommer in. Svar: skicka prognosen för åtta veckor (Tar en timme. Hon ser samma siffror som du.); svara kort att allt ser bra ut (Tar två minuter.); eller inget svar.
@@ -280,9 +281,14 @@ Motbudet godtas i det här läget: **nej**.
 
 ### Förfrågningar
 
+- *tisdag dag 5, Hemtjänsten i Jönköping, undersköterska.* (Från innehållsversion sasong-1.2.) Tisdag 10.20. Hemtjänsten ringer. Mamma har ramlat i badrummet. Hon är på akuten på Ryhov för kontroll. – Hon säger att du inte ska komma. Vi tycker att någon borde komma. Svar: åk till Jönköping nu (Du är borta resten av tisdagen och onsdagen.); ring din syster i Umeå och be henne flyga ner (Du betalar flyget, 2 900 kr.); åk i kväll efter jobbet (Du är framme 21.30.); eller inget svar.
+- *tisdag dag 5, Hundrastgården, 06.40, i regnet.* (Från innehållsversion sasong-1.2, raritet.) Texten beror på läget, till exempel vilka kandidater fröet ger. Svar: berätta vad bolaget gör, kort (Två meningar.); säg att du jobbar med prognoser, mat eller rehab, och fortsätt prata om hundar (Det är tidigt på morgonen.); eller inget svar.
 - *onsdag dag 6, Alex, din partner.* Onsdag 18.30. Alex står vid diskbänken med telefonen. – Jag har fått frågan om att gå upp till heltid från januari. Det är ungefär 9 000 kr mer i månaden efter skatt. Men då tar du tre hämtningar i veckan. Jag måste svara på måndag. Svar: säg ja: du tar tre hämtningar i veckan (Hushållets inkomst ökar. Din kalender från januari krymper.); be att få svara efter fredagens möte (Alex väntar, men vill ha ett svar före måndag.); eller inget svar.
 - *onsdag dag 6, Vera Holm, vd för Siktlinje.* Onsdag 09.05. Vera Holm på Siktlinje ringer. – Vi har erbjudit Teo en heltidstjänst från januari. Han har inte svarat än. Jag ville att du skulle höra det från mig och inte från honom. Svar: erbjud Teo 75 procent och 4 000 kr mer i månaden (5 257 kr extra för december, med arbetsgivaravgift. Från januari mer.); prata med Teo om mandat och vad han vill bygga (Ingen kostnad. Utfallet beror på hur han har haft det hittills.); eller inget svar.
 - *torsdag dag 7, Hedvig Marklund, styrelseordförande och delägare.* Torsdag 08.10. Hedvig mejlar. – Kan du skicka en kassarapport före lunch? Saldo i dag, det som förfaller de närmaste två veckorna och det du väntar in. Jag sitter i ett annat bolags styrelse på måndag och tisdag och är svår att nå. Svar: skicka rapporten före lunch (Tar en timme. Hon ser samma siffror som du.); svara kort att allt är under kontroll (Tar två minuter.); eller inget svar.
+- *måndag dag 11, Banken, kontoutdraget.* (Från innehållsversion sasong-1.2, raritet.) Texten beror på läget, till exempel vilka kandidater fröet ger. Svar: betala tillbaka i dag och mejla dem (Kassan blir som den skulle.); låt pengarna stå tills de hör av sig (Det ger luft några dagar.); eller inget svar.
+- *tisdag dag 12, Alex, din partner.* (Från innehållsversion sasong-1.2.) Tisdag 18.40. Alex kommer upp från verkstaden med sot på händerna. – Ugnen har gått sönder. Ett nytt element kostar 8 400 kr. Jag har en julmarknad på lördag och fyrtio koppar som inte är brända. Svar: ta 8 400 kr från hushållets buffert (Ni har pratat om det. Ugnen lagas i morgon.); ring runt och hitta en ugn att låna (Det tar din onsdagseftermiddag.); säg att det får vänta till januari (Inga pengar och ingen tid.); eller inget svar.
+- *tisdag dag 12, Ett vykort, utan avsändare.* (Från innehållsversion sasong-1.2, raritet.) Tisdag 08.50. Ett vykort ligger på hallmattan, nedanför mistluren. Det föreställer en fyr i dimma. På baksidan står det med blyerts: ”Vem äger mistluren i hallen? Svara till Box 17, Fiskebäckskil.” Inget namn. Frimärket visar en fyr. Svar: skicka ett svar med ett foto på mistluren (Ett frimärke, 22 kr.); släng kortet (Det är förmodligen reklam.); eller inget svar.
 
 ### Frågor till granskaren, kapitel 2
 
@@ -428,27 +434,42 @@ Motbudet godtas i det här läget: **nej**.
 
 ### Förfrågningar
 
+- *fredag dag 1, Teo, dataingenjör.* (Från innehållsversion sasong-1.2.) Texten beror på läget, till exempel vilka kandidater fröet ger. Svar: starta en rekrytering till en fast tjänst som dataingenjör (Lön 46 000 kr i månaden, 60 500 kr med arbetsgivaravgift. Annons eller kontakter, intervjuer och uppsägningstid innan någon kan börja.); ta in en konsult 20 timmar i veckan i fyra veckor (1 100 kr i timmen, 88 000 kr totalt. Börjar på måndag. Hälften betalas dag 11.); bestäm vad som får vänta (Ingen kostnad. Kundens nya önskemål om rapporter skjuts upp till efter vecka 9.); eller inget svar.
+- *måndag dag 4, Teo, dataingenjör.* (Från innehållsversion sasong-1.2.) Måndag 08.30. Teo har skrivit ett utkast till annons på ett A4. – Hur ska vi hitta någon? Jag kan inte lägga mer tid på det än det här. Svar: alternativen beror på läget; eller inget svar.
 - *onsdag dag 6, Alex, din partner.* Onsdag 21.10. Alex har öppnat banken i telefonen. – Pengarna du lånade från sparkontot. När kommer de tillbaka? Vi behöver dem till bilen i vår. Svar: lova att bolaget betalar tillbaka i vecka 9 (Ett löfte med ett datum.); föreslå att ni gör en plan tillsammans (Ingen tidpunkt än.); eller inget svar.
 - *onsdag dag 6, Alex, din partner.* Onsdag 21.10. Alex sitter på sängkanten. – Har du ett datum då du bestämmer om det här bär? Jag vill veta när vi pratar om det igen. Svar: sätt ett stoppdatum: ingen betalande kund för fortsättningen före vecka 12, då tar du en anställning (Ett löfte till Alex och till dig själv.); säg att du inte vet än (Det är sant.); eller inget svar.
-- *onsdag dag 6, Rekryteringsfirman, rekryterare inom data och analys.* Onsdag 10.00. En rekryterare ringer. – Vi har en dataingenjör som kan börja i vecka 10. Vårt arvode är 45 000 kr, hälften vid uppdrag. Annars kan ni annonsera själva och hoppas. Svar: anlita rekryteringsfirman (22 500 kr måndag dag 11, resten vid anställning.); annonsera själv (4 000 kr för annonsen. Det tar längre tid.); eller inget svar.
 - *onsdag dag 6, Teo, dataingenjör.* Onsdag 15.30. Teo stannar i dörren. – Jag har varit med sedan början. Jag vill ha en del av bolaget. Personaloptioner, två procent, fyra års intjänande. Jag vill ha svar innan vi pratar lön i vecka 9. Svar: ge Teo två procent i personaloptioner (Ingen kostnad nu. Hedvig behöver godkänna det på nästa styrelsemöte.); säg att ni tar det i vecka 9 (Teo väntar.); eller inget svar.
 - *torsdag dag 7, Hedvig Marklund, styrelseordförande och delägare.* Torsdag 08.30. Hedvig mejlar. – Liv Norén kan tänka sig att sitta i styrelsen. Hon har drivit två bolag och samordnar ett syndikat av affärsänglar. Jag vill ha ditt svar före lunch. Svar: säg ja till Liv som ledamot (Erfarenhet och kontakter i styrelsen.); be att få träffa Liv först (Det tar en vecka till.); eller inget svar.
+- *måndag dag 11, Bengt i 4B, vice ordförande i bostadsrättsföreningen.* (Från innehållsversion sasong-1.2.) Måndag 07.55. Bengt står utanför din dörr i morgonrock. – Entreprenören vill börja stambytet två veckor tidigare. Vi måste ha en extrastämma, och kallelsen måste ut i dag. Du är ordförande. Svar: skriv kallelsen i kväll och led stämman på torsdag (Två kvällar.); be Bengt ta det den här gången (Han har aldrig lett en stämma.); säg att du lämnar ordförandeposten (Föreningen får välja ny på stämman.); eller inget svar.
+- *måndag dag 11, Rekryteringen, dataingenjör, fast tjänst.* (Från innehållsversion sasong-1.2.) Texten beror på läget, till exempel vilka kandidater fröet ger. Svar: alternativen beror på läget; eller inget svar.
+- *tisdag dag 12, Moster Inga, din moster.* (Från innehållsversion sasong-1.2.) Tisdag 19.30. Moster Inga ringer. Hon pratar fort. – Taket läcker över sovrummet. Snickaren vill ha 30 000 kr innan han börjar. Kan jag få tillbaka en del av det jag lånade ut? Svar: alternativen beror på läget; eller inget svar.
+- *onsdag dag 13, Teo, bedömer arbetsproven.* (Från innehållsversion sasong-1.2.) Texten beror på läget, till exempel vilka kandidater fröet ger. Svar: alternativen beror på läget; eller inget svar.
+
+**Rekryteringen (från innehållsversion sasong-1.2).** Roll: dataingenjör. Lön 46 000 kr i månaden, 60 500 kr med arbetsgivaravgift 31,42 procent. Konsult 1 100 kr i timmen, 80 timmar. Rekryteringsfirma 18 procent av årslönen, 99 360 kr, hälften vid uppdrag. Sponsrad annons 5 900 kr. Arbetsprov 3 000 kr i ersättning per kandidat. Uppsägningstid 0, 1 eller 3 månader beroende på kandidat och frö. Kandidater, egenskaper och svar: `src/engine/recruit.ts`.
 
 ### Frågor till granskaren, kapitel 3
 
-1. Är 1 100 kr i timmen rimligt för en ML-konsult, och kan tre dagar räcka för att rätta ett fel vid säsongsskiften?
+1. Är 46 000 kr i månaden en rimlig lön för en dataingenjör i ett litet bolag i Göteborg?
 
    Svar:
 
-2. Är personaloptioner på två procent med fyra års intjänande ett rimligt krav från den första anställda?
+2. Är 18 procent av årslönen ett rimligt arvode för en rekryteringsfirma, och är tre månaders uppsägningstid vanligt för den här rollen?
 
    Svar:
 
-3. Är ett rekryteringsarvode på 45 000 kr för en dataingenjör en rimlig storleksordning?
+3. Är 1 100 kr i timmen rimligt för en ML-konsult, och kan tre dagar räcka för att rätta ett fel vid säsongsskiften?
 
    Svar:
 
-4. Finns det något i kapitlet som en person i branschen skulle reagera på som fel eller orealistiskt?
+4. Är personaloptioner på två procent med fyra års intjänande ett rimligt krav från den första anställda?
+
+   Svar:
+
+5. Är ett rekryteringsarvode på 45 000 kr för en dataingenjör en rimlig storleksordning?
+
+   Svar:
+
+6. Finns det något i kapitlet som en person i branschen skulle reagera på som fel eller orealistiskt?
 
    Svar:
 
@@ -578,9 +599,16 @@ Motbudet godtas i det här läget: **nej**.
 
 ### Förfrågningar
 
+- *fredag dag 1, Kandidaten, dataingenjör, fast tjänst.* (Från innehållsversion sasong-1.2.) Texten beror på läget, till exempel vilka kandidater fröet ger. Svar: alternativen beror på läget; eller inget svar.
+- *tisdag dag 5, Ottilia Stjernfeldt, Stiftelsen Dimsignalen.* (Från innehållsversion sasong-1.2, raritet.) Texten beror på läget, till exempel vilka kandidater fröet ger. Svar: tacka ja till båda villkoren (2 500 000 kr onsdag dag 13. En gåva till ett aktiebolag är en skattepliktig intäkt. Styrelsen och kunden får veta i efterhand.); säg ja till pengarna och nej till ett av villkoren (Du får se vad hon säger.); tacka nej, vänligt (Bolaget fortsätter som förut.); eller inget svar.
 - *onsdag dag 6, Alex, din partner.* Onsdag 19.15. Alex har ett brev från banken på bordet. – De frågar om din inkomst inför omförhandlingen av bolånet. Hur mycket lön tar du ut från april? Svar: sätt en lön: 25 000 kr i månaden från april (Ungefär 32 900 kr i månaden för bolaget med arbetsgivaravgift.); säg att det beror på finansieringen (Det är sant.); eller inget svar.
 - *onsdag dag 6, Kundens dataskyddsombud, ansvarig för dataskydd hos kunden.* Onsdag 08.45. Ett mejl från kundens dataskyddsombud. – Före driftstart behöver vi ett undertecknat personuppgiftsbiträdesavtal och en lista över era underbiträden, till exempel molntjänsten. Bemanningsdatan innehåller personalscheman. Svar: be Teo skriva underlaget i dag (Ingen kostnad. Teo lägger en dag.); låt en jurist granska avtalet (8 000 kr, betalas måndag dag 11.); eller inget svar.
+- *onsdag dag 6, Kandidaten, dataingenjör, motbud från nuvarande arbetsgivare.* (Från innehållsversion sasong-1.2.) Texten beror på läget, till exempel vilka kandidater fröet ger. Svar: alternativen beror på läget; eller inget svar.
+- *onsdag dag 6, Vega Ljung, dataingenjör.* (Från innehållsversion sasong-1.2.) Onsdag 08.15. Vega har en lapp på din skärm. – Jag vill byta titel till Chief Mushroom Officer. Och jag vill ha fredagarna fria fram till första frosten. Jag tar igen det på nätterna. Svar: ja (Visitkort 450 kr. Fredagarna går inte att planera in henne.); nej till fredagarna, ja till titeln (Titeln kostar ingenting.); eller inget svar.
 - *torsdag dag 7, Hedvig Marklund, styrelseordförande och delägare.* Torsdag 08.00. Hedvig mejlar. – Skicka en budget för vecka 9–20 före nästa styrelsemöte. Jag vill se när pengarna tar slut och vad som ska ha hänt innan dess. Svar: skicka budgeten med milstolpar och ett stoppkriterium (Tar en förmiddag.); skicka siffrorna utan milstolpar (Tar en timme.); eller inget svar.
+- *tisdag dag 12, Biståndshandläggaren, Jönköpings kommun.* (Från innehållsversion sasong-1.2.) Tisdag 09.30. Biståndshandläggaren ringer om mamma. – Hon har ramlat två gånger till. Vi vill ha ett möte om korttidsboende på torsdag klockan 10. Hon vill att du är med på plats. Svar: åk dit på torsdag (Torsdag dag 14 är också dagen nästa runda ska vara klar.); var med på telefon (Mamma hör dig, men ser dig inte.); be din syster åka (Hon tar ledigt från sitt jobb.); eller inget svar.
+- *tisdag dag 12, Grundaren hos konkurrenten, ringer från ett tomt kontor.* (Från innehållsversion sasong-1.2, raritet.) Texten beror på läget, till exempel vilka kandidater fröet ger. Svar: köp bolaget för en krona (Ni tar över avtal, utrustning och skulder från i morgon.); säg ja om ni får se bokföringen först (Hedvigs revisor kan titta i morgon.); tacka nej (Ni har nog med ert eget.); eller inget svar.
+- *tisdag dag 12, Vega Ljung, Chief Mushroom Officer, eller dataingenjör.* (Från innehållsversion sasong-1.2.) Texten beror på läget, till exempel vilka kandidater fröet ger. Svar: ge Vega en procent i personaloptioner (Ingen kostnad nu. Styrelsen behöver godkänna det.); säg nej (Hon menar det.); eller inget svar.
 
 ### Frågor till granskaren, kapitel 4
 

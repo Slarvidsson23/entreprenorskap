@@ -10,6 +10,7 @@ import { formatKr as fk, kr } from "../src/engine/core";
 import { simulate, makeWorld, dayLabel, requestsFor, PRIVATE_CASH, LATE_FEE, REMINDER_FEE, LATE_RATE_PPM, FACTOR_FEE_PPM, OWNER_LOAN_MIN, OWNER_LOAN_MAX, POSTPONE_DAYS, LOAN_DUE, GRANT, CASH_BANDS } from "../src/engine/sim";
 import { PROFILES, BOARD, PREBOARD, CRISIS_TEXT, WARNING_CHOICES } from "../src/engine/common";
 import type { WeekSummary } from "../src/engine/types";
+import { ROLES, employerCost, RECRUITER_SHARE, AD_COST, TEST_FEE } from "../src/engine/recruit";
 import type { Choices, Offer, Mandate, Board, TrackId } from "../src/engine/types";
 
 const seedFor = (t: TrackId, ok: boolean, ch = 2) => {
@@ -225,7 +226,15 @@ function chapterSection(t: TrackId, ch: number, level = "##"): string {
     out += `\nMotbudet godtas i det här läget: **${d.deal.counterAccepted(w) ? "ja" : "nej"}**.\n\n`;
   }
   out += `${h3} Förfrågningar\n\n`;
-  for (const r of requestsFor(t, ch)) out += `- *${dayLabel(r.day)}, ${r.from}, ${r.role}.* ${r.text.join(" ")} Svar: ${r.options.map((o) => `${o.label.charAt(0).toLowerCase() + o.label.slice(1)} (${o.detail})`).join("; ")}; eller inget svar.\n`;
+  for (const r of requestsFor(t, ch).filter((x) => !x.until)) {
+    const text = r.textFor ? "Texten beror på läget, till exempel vilka kandidater fröet ger." : r.text.join(" ");
+    const opts = r.optionsFor ? "alternativen beror på läget" : r.options.map((o) => `${o.label.charAt(0).toLowerCase() + o.label.slice(1)} (${o.detail})`).join("; ");
+    out += `- *${dayLabel(r.day)}, ${r.from}, ${r.role}.*${r.since ? ` (Från innehållsversion ${r.since}${/^rar-/.test(r.id) ? ", raritet" : ""}.)` : ""} ${text} Svar: ${opts}; eller inget svar.\n`;
+  }
+  if (ch === 3) {
+    const role = ROLES[t];
+    out += `\n**Rekryteringen (från innehållsversion sasong-1.2).** Roll: ${role.title}. Lön ${formatKr(kr(role.salary))} i månaden, ${formatKr(kr(employerCost(role.salary)))} med arbetsgivaravgift 31,42 procent. Konsult ${formatKr(kr(role.rate))} i timmen, 80 timmar. Rekryteringsfirma 18 procent av årslönen, ${formatKr(kr(Math.round(role.salary * 12 * RECRUITER_SHARE)))}, hälften vid uppdrag. Sponsrad annons ${formatKr(kr(AD_COST))}. Arbetsprov ${formatKr(kr(TEST_FEE))} i ersättning per kandidat. Uppsägningstid 0, 1 eller 3 månader beroende på kandidat och frö. Kandidater, egenskaper och svar: \`src/engine/recruit.ts\`.\n`;
+  }
   return out + "\n";
 }
 

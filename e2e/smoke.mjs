@@ -144,6 +144,54 @@ for (const [width, height] of [[320, 800], [640, 400], [844, 390], [1280, 800]])
   if ((await pg.evaluate(() => localStorage.getItem("entreprenorskapslyftet-v4"))) !== before) fail(`${name}: perspektivet ändrade säsongens sparfil`);
   await ctx.close();
 }
+// Säsong 0, Margit, guidad start och rariteter.
+{
+  const ctx = await browser.newContext({ viewport: { width: 320, height: 800 } });
+  const pg = await page(ctx, `${name} säsong 0`);
+  await pg.goto(PAGE);
+  await pg.click("[data-act=s0-start]");
+  if (name === "chromium") await axe(pg, `${name} säsong 0`);
+  let scenes = 0;
+  while ((await pg.locator("[data-s0]").count()) && scenes < 12) {
+    await pg.locator("[data-s0]").first().click();
+    scenes++;
+    const over = await pg.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+    if (over > 0) fail(`${name}: säsong 0 scen ${scenes} ${over} px utanför skärmen`);
+  }
+  if (scenes !== 8) fail(`${name}: säsong 0 hade ${scenes} scener, inte 8`);
+  if (!(await pg.locator(".origin-card").count())) fail(`${name}: inget grundarkort efter säsong 0`);
+  await pg.click("[data-act=margit]");
+  if (!(await pg.locator(".margit").count())) fail(`${name}: Margit svarade inte i säsong 0`);
+  if (name === "chromium") await axe(pg, `${name} grundarkort med Margit`);
+  await pg.click("[data-act=s0-begin]");
+  if ((await pg.evaluate(() => document.body.dataset.stage)) !== "preboard") fail(`${name}: säsong 1 började inte efter säsong 0`);
+  if (!(await pg.locator(".origin").count())) fail(`${name}: grundarkortet syns inte i kapitel 1`);
+  const save = JSON.parse(await pg.evaluate(() => localStorage.getItem("entreprenorskapslyftet-v4")) ?? "{}");
+  if (!JSON.stringify(save).includes("origin")) fail(`${name}: säsong 0 finns inte i sparfilen`);
+  await pg.click("[data-act=margit]");
+  if (!(await pg.locator(".margit").count())) fail(`${name}: Margit svarade inte i säsong 1`);
+  await pg.click("[data-act=margit-close]");
+  if (await pg.locator(".margit").count()) fail(`${name}: Margits ruta stängdes inte`);
+  await ctx.close();
+}
+{
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 800 } });
+  const pg = await page(ctx, `${name} guidad start`);
+  await pg.goto(PAGE);
+  await pg.check("input[name=track][value=livsmedel]", { force: true });
+  await pg.click("[data-act=begin-guided]");
+  if (!(await pg.locator(".guide").count())) fail(`${name}: ingen handledning i den guidade starten`);
+  if (name === "chromium") await axe(pg, `${name} guidad start`);
+  await pg.click("[data-pre=prognos]");
+  if (!(await pg.locator(".guide").count())) fail(`${name}: handledningen försvann efter första valet`);
+  await pg.click("[data-act=guide-off]");
+  if (await pg.locator(".guide").count()) fail(`${name}: handledningen gick inte att stänga av`);
+  await pg.goto(PAGE);
+  await pg.click("[data-act=rarities]");
+  if ((await pg.locator("ul.rarities li").count()) !== 6) fail(`${name}: samlingen visar inte sex rariteter`);
+  if (name === "chromium") await axe(pg, `${name} rariteter`);
+  await ctx.close();
+}
 // Bara tangentbord: från startsidan till förmötet.
 {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });

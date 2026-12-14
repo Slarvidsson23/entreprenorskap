@@ -325,6 +325,8 @@ const medtech: TrackDef = {
     },
   ],
   review: [
+    "Är 50 000 kr i månaden en rimlig lön för en mekanikkonstruktör med medicinteknisk erfarenhet, och är 1 000 kr i timmen rimligt för en konsult?",
+    "Är 18 procent av årslönen ett rimligt arvode för en rekryteringsfirma, och är tre månaders uppsägningstid vanligt för den här rollen?",
     "Stämmer beskrivningen av skillnaden mellan klass I och klass IIa för ett hjälpmedel för hemträning, och vad som gör ett påstående medicinskt?",
     "Är 65 000 kr för en förhandsbedömning hos ett anmält organ en rimlig storleksordning?",
     "Är det korrekt att en produkt som är en medicinteknisk produkt inte får säljas utan CE-märkning, även som enstaka exemplar till en mottagning?",
@@ -580,6 +582,8 @@ const livsmedel: TrackDef = {
     },
   ],
   review: [
+    "Är 36 000 kr i månaden en rimlig lön för en produktionsledare i ett litet livsmedelsbolag, och är 650 kr i timmen rimligt för en konsult?",
+    "Är 18 procent av årslönen ett rimligt arvode för en rekryteringsfirma, och är tre månaders uppsägningstid vanligt för den här rollen?",
     "Är det rimligt att en grossist tar bort en produkt efter en sortimentsgenomgång på grund av ojämn smak, och med vilken framförhållning?",
     "Är 85 kr per kilo och 45 dagars betalning rimligt för en insatsvara till en förädlare?",
     "Stämmer bilden av kommunens livsmedelskontroll: uppföljande kontroll vid avvikelse som debiteras per timme?",
@@ -829,6 +833,7 @@ const digital: TrackDef = {
     {
       id: "rekrytering",
       day: 6,
+      until: "sasong-1.2", // ersatt av rekryteringen i recruit.ts
       from: "Rekryteringsfirman",
       role: "rekryterare inom data och analys",
       text: [
@@ -857,6 +862,8 @@ const digital: TrackDef = {
     },
   ],
   review: [
+    "Är 46 000 kr i månaden en rimlig lön för en dataingenjör i ett litet bolag i Göteborg?",
+    "Är 18 procent av årslönen ett rimligt arvode för en rekryteringsfirma, och är tre månaders uppsägningstid vanligt för den här rollen?",
     "Är 1 100 kr i timmen rimligt för en ML-konsult, och kan tre dagar räcka för att rätta ett fel vid säsongsskiften?",
     "Är personaloptioner på två procent med fyra års intjänande ett rimligt krav från den första anställda?",
     "Är ett rekryteringsarvode på 45 000 kr för en dataingenjör en rimlig storleksordning?",
