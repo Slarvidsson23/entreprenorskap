@@ -1,0 +1,26 @@
+name: Supabase-migreringar
+# Kräver hemligheterna SUPABASE_ACCESS_TOKEN och SUPABASE_DB_PASSWORD. Utan dem hoppas jobbet över.
+on:
+  push:
+    branches: [main]
+    paths: ["supabase/migrations/**"]
+  workflow_dispatch:
+jobs:
+  migrate:
+    runs-on: ubuntu-latest
+    env:
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+      PROJECT_REF: itwpwnvpjbzlitfjrdfo
+    steps:
+      - uses: actions/checkout@v4
+      - name: Hoppa över utan hemligheter
+        id: gate
+        run: echo "run=${{ env.SUPABASE_ACCESS_TOKEN != '' && env.SUPABASE_DB_PASSWORD != '' }}" >> "$GITHUB_OUTPUT"
+      - uses: supabase/setup-cli@v1
+        if: steps.gate.outputs.run == 'true'
+        with: { version: latest }
+      - if: steps.gate.outputs.run == 'true'
+        run: |
+          supabase link --project-ref "$PROJECT_REF" --password "$SUPABASE_DB_PASSWORD"
+          supabase db push --password "$SUPABASE_DB_PASSWORD"

@@ -1,0 +1,179 @@
+import { describe, expect, it } from "vitest";
+import { dilute, firstUnpaid, kr, PPM, preferenceSplit, projectBalance, sumPpm, formatKr, type CashEvent } from "../src/engine/core";
+import { simulate, makeWorld, availableActions, scorePrediction, START_CASH, HORIZON } from "../src/engine/sim";
+import { TRACKS } from "../src/engine/content";
+import type { Choices, ProfileId, TrackId, Board, Offer, Mandate, Home, PreBoard, ActionId } from "../src/engine/types";
+
+// ---------- Utvecklingsdokumentets räkneexempel ----------
+
+describe("räkneexempel ur utvecklingsdokumentet", () => {
+  it("avsnitt 4: kassan i en spelomgång", () => {
+    const ev: CashEvent[] = [
+      { id: "lokal", day: 0, amount: kr(-4000), label: "", status: "bokfört" },
+      { id: "bokat", day: 0, amount: kr(-6000), label: "", status: "bokfört" },
+      { id: "nasta", day: 7, amount: kr(-6000), label: "", status: "avtalat" },
+    ];
+    expect(projectBalance(kr(14000), ev, 0)[0].balance).toBe(kr(4000));
+    expect(firstUnpaid(kr(14000), ev, 7)).toEqual({ day: 7, shortfall: kr(2000) });
+    const withAdvance = [...ev, { id: "forskott", day: 5, amount: kr(5000), label: "", status: "avtalat" as const }];
+    expect(projectBalance(kr(14000), withAdvance, 7)[7].balance).toBe(kr(3000));
+  });
+
+  it("avsnitt 21 och figur 1: kassan före första produktintäkten", () => {
+    const weekly = (w: number): CashEvent => ({ id: `w${w}`, day: w, amount: kr(-12000), label: "", status: "avtalat" });
+    const costs = Array.from({ length: 11 }, (_, i) => weekly(i + 1));
+    const onTime = [...costs, { id: "pay", day: 9, amount: kr(48000), label: "", status: "planerat" as const }];
+    const late = [...costs, { id: "pay", day: 11, amount: kr(48000), label: "", status: "planerat" as const }];
+    const s = projectBalance(kr(90000), onTime, 11);
+    expect(s[7].balance).toBe(kr(6000));
+    expect(s[8].balance).toBe(kr(-6000));
+    expect(s[9].balance).toBe(kr(30000));
+    expect(projectBalance(kr(90000), late, 11)[10].balance).toBe(kr(-30000));
+  });
+
+  it("avsnitt 50: fyra vägval dag 14", () => {
+    const base: CashEvent[] = [
+      { id: "a", day: 5, amount: kr(-40000), label: "", status: "avtalat" },
+      { id: "b", day: 10, amount: kr(-60000), label: "", status: "avtalat" },
+      { id: "c", day: 14, amount: kr(-55000), label: "", status: "avtalat" },
+      { id: "d", day: 21, amount: kr(80000), label: "", status: "planerat" },
+    ];
+    expect(firstUnpaid(kr(140000), base, 21)).toEqual({ day: 14, shortfall: kr(15000) });
+    const at14 = (ev: CashEvent[]) => projectBalance(kr(140000), ev, 14)[14].balance;
+    const e = (id: string, day: number, amt: number): CashEvent => ({ id, day, amount: kr(amt), label: "", status: "avtalat" });
+    expect(at14([...base, e("f1", 4, 50000), e("f2", 7, -25000)])).toBe(kr(10000));
+    expect(at14([...base, e("g1", 4, 100000), e("g2", 4, -10000)])).toBe(kr(75000));
+    const moved = base.map((x) => (x.id === "c" ? { ...x, day: 28 } : x));
+    expect(at14([...moved, e("h", 7, -10000)])).toBe(kr(30000));
+    const narrowed = base.map((x) => (x.id === "c" ? { ...x, amount: kr(-25000) } : x));
+    expect(at14(narrowed)).toBe(kr(15000));
+  });
+
+  it("avsnitt 6: utspädning i två rundor summerar till 100 %", () => {
+    let t: Record<string, number> = { grundare: PPM };
+    t = dilute(t, "investerare1", 200_000);
+    expect(t.grundare).toBe(800_000);
+    t = dilute(t, "investerare2", 300_000);
+    expect(t).toEqual({ grundare: 560_000, investerare1: 140_000, investerare2: 300_000 });
+    expect(sumPpm(t)).toBe(PPM);
+  });
+
+  it("avsnitt 50: förtursrätt", () => {
+    expect(preferenceSplit(kr(2_000_000), kr(1_000_000), 250_000)).toEqual({ investor: kr(1_000_000), others: kr(1_000_000) });
+    expect(preferenceSplit(kr(8_000_000), kr(1_000_000), 250_000)).toEqual({ investor: kr(2_000_000), others: kr(6_000_000) });
+  });
+
+  it("avsnitt 62: förlagsavtalets avräkning", () => {
+    const advances = kr(3_000_000);
+    const net = kr(4_000_000);
+    const studio = Math.floor(((net - advances) * 60) / 100);
+    expect(studio).toBe(kr(600_000));
+  });
+});
+
+describe("huvudboken", () => {
+  it("vägrar dubbla id (ett förfall behandlas bara en gång)", () => {
+    const e: CashEvent = { id: "x", day: 1, amount: kr(-1), label: "", status: "avtalat" };
+    expect(() => projectBalance(0, [e, e], 2)).toThrow();
+  });
+  it("vägrar belopp som inte är hela ören", () => {
+    expect(() => projectBalance(0, [{ id: "x", day: 1, amount: 1.5, label: "", status: "avtalat" }], 2)).toThrow();
+  });
+  it("formaterar kronor på svenska", () => {
+    expect(formatKr(kr(-9000))).toBe("−9 000 kr");
+    expect(formatKr(kr(15000), { sign: true })).toBe("+15 000 kr");
+  });
+});
+
+// ---------- Alla kombinationer ----------
+
+const tracks: TrackId[] = ["livsmedel", "medtech", "digital"];
+const profiles: ProfileId[] = ["forskare", "bransch"];
+const preBoards: PreBoard[] = ["prognos", "specialist", "alex"];
+const boards: Board[] = ["tidig", "optimistisk", "vanta"];
+const offers: Offer[] = ["A", "B", "C"];
+const mandates: Mandate[] = ["inget", "grans", "fritt"];
+const homes: Home[] = ["ringt", "sms", "inget"];
+
+function* subsets<T>(xs: T[], max: number): Generator<T[]> {
+  const n = xs.length;
+  for (let mask = 0; mask < 1 << n; mask++) {
+    const s = xs.filter((_, i) => mask & (1 << i));
+    if (s.length <= max) yield s;
+  }
+}
+
+describe("simuleringen över alla kombinationer", () => {
+  it("är deterministisk, håller huvudboken och ger läsbara utfall", () => {
+    let runs = 0;
+    for (const t of tracks)
+      for (const pr of profiles)
+        for (const seed of [1, 7, 42])
+          for (const pb of preBoards)
+            for (const acts of subsets<ActionId>(availableActions(pr), 3))
+              for (const b of boards)
+                for (const o of offers)
+                  for (const m of mandates)
+                    for (const h of homes) {
+                      const ch: Choices = { preBoard: pb, board: b, actions: acts, offer: o, mandate: m, home: h };
+                      const a = simulate(t, pr, ch, seed);
+                      const again = simulate(t, pr, ch, seed);
+                      expect(JSON.stringify(again)).toBe(JSON.stringify(a));
+                      // saldot = start + summan av alla poster inom horisonten
+                      const sum = a.events.filter((e) => e.day <= HORIZON).reduce((s, e) => s + e.amount, START_CASH);
+                      expect(a.series[HORIZON].balance).toBe(sum);
+                      // varje post är hela ören och har unikt id
+                      expect(new Set(a.events.map((e) => e.id)).size).toBe(a.events.length);
+                      for (const e of a.events) expect(Number.isInteger(e.amount)).toBe(true);
+                      // fordringar räknas aldrig som kassa
+                      for (const r of a.receivables) expect(a.events.some((e) => e.label === r.label && e.amount === r.amount)).toBe(false);
+                      // det finns alltid följder att läsa och ett löfte till Alex
+                      expect(a.consequences.length).toBeGreaterThan(1);
+                      expect(a.promises.some((p) => p.to === "Alex")).toBe(true);
+                      // måndagens förfall flyttas bara när kassan inte räcker
+                      if (a.postponed) expect(a.events.some((e) => e.id === "base-12-mandag")).toBe(true);
+                      // inga affärshändelser på helger (söndagsscenen hemma är avsiktlig)
+                      for (const c of a.consequences) if (c.cause !== "home") expect([2, 3]).not.toContain(c.day % 7);
+                      for (const e of a.events) expect([2, 3]).not.toContain(e.day % 7);
+                      runs++;
+                    }
+    expect(runs).toBeGreaterThan(10000);
+  });
+
+  it("samma frö ger samma omvärld, olika frön ger variation", () => {
+    for (const t of tracks) {
+      expect(makeWorld(t, 99)).toEqual(makeWorld(t, 99));
+      const oks = Array.from({ length: 400 }, (_, i) => makeWorld(t, i + 1).extOk).filter(Boolean).length / 400;
+      expect(Math.abs(oks - TRACKS[t].pOk)).toBeLessThan(0.08);
+    }
+  });
+
+  it("ett tidigt besked till styrelsen med prognos täcker måndagen", () => {
+    for (const t of tracks) {
+      const o = simulate(t, "bransch", { preBoard: "prognos", board: "tidig", actions: [], offer: "C", mandate: "grans", home: "inget" }, 5);
+      expect(o.postponed).toBe(false);
+      expect(o.series[4].balance).toBeGreaterThanOrEqual(0);
+    }
+  });
+
+  it("mandat med gräns räddar ett bakslag som annars bryter löftet", () => {
+    for (const t of tracks) {
+      const seed = Array.from({ length: 500 }, (_, i) => i + 1).find((s) => !makeWorld(t, s).extOk)!;
+      const base: Choices = { preBoard: "prognos", board: "tidig", actions: [], offer: "A", mandate: "inget", home: "ringt" };
+      const without = simulate(t, "bransch", base, seed);
+      const withMandate = simulate(t, "bransch", { ...base, mandate: "grans" }, seed);
+      const motpart = (o: typeof without) => o.promises.find((p) => p.to !== "Alex")!.status;
+      expect(motpart(without)).toBe("brutet");
+      expect(motpart(withMandate)).not.toBe("brutet");
+      expect(withMandate.medals).toContain("Mandat som höll");
+      expect(withMandate.relations.motpart.end).toBeGreaterThan(without.relations.motpart.end);
+    }
+  });
+
+  it("förutsägelsen jämförs mot utfallet", () => {
+    const o = simulate("livsmedel", "forskare", { preBoard: "prognos", board: "tidig", actions: [], offer: "B", mandate: "grans", home: "inget" }, 3);
+    const s = scorePrediction({ cash: "aldrig", counterpart: "mindre", assumption: "inget", confidence: 70 }, o);
+    expect(s.counterpart.hit).toBe(true);
+    expect(s.hits).toBeGreaterThanOrEqual(1);
+  });
+});

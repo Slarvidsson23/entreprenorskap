@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Entreprenörskapslyftet</title>
+<meta name="claude:search" content="Spelbar prototyp av ett textbaserat entreprenörsspel. Spelaren leder ett nystartat bolag en torsdag eftermiddag, väljer samtal, förutser följder och ger ett besked före klockan 16, och läser sedan ett veckobrev med kassa, relationer och löften. Liknar ett interaktivt textdrama eller en affärssimulering.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Source+Serif+4:opsz,wght@8..60,400;8..60,600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f3f4ef,#121a17);--panel:light-dark(#fdfdf9,#1a2420);--ink:light-dark(#1d2622,#e7ece8);--muted:light-dark(#56635d,#a7b3ad);--line:light-dark(#d6dcd6,#2f3d37);--green:light-dark(#255c4b,#7cc3a6);--head:light-dark(#255c4b,#173a2f);--pale:light-dark(#e4eee7,#20352d);--red:light-dark(#a2412e,#f0937e);--sans:Inter,system-ui,sans-serif;--serif:"Source Serif 4",Georgia,serif}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 var(--sans);overflow-x:clip}
+h2,h3,h4{line-height:1.15;margin:0 0 .5em}h2{font:600 clamp(28px,4vw,40px)/1.08 var(--serif)}h3{font-size:18px;margin-top:1.4em}h4{font-size:15px}
+button,input{font:inherit}:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+.small{font-size:14px;color:var(--muted)}pre,.scroll{overflow-x:auto}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+header{background:var(--head);color:#fff;padding:14px clamp(16px,4vw,40px);display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap}
+header h1{font:700 18px var(--sans);margin:0;letter-spacing:.01em}#clock{font-size:15px;opacity:.9}
+main{max-width:1240px;margin:0 auto;padding:24px clamp(16px,4vw,40px) 60px;display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:28px}
+body[data-stage=start] main,body[data-stage=result] main{grid-template-columns:minmax(0,1fr)}
+#story{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:clamp(18px,3vw,36px)}
+#story>p,#story .result p,.lead{font:18px/1.6 var(--serif);max-width:68ch}
+#story p.line{padding-left:1em}.lead{font-size:20px}
+.profile-line{color:var(--muted);font-style:italic}
+#side{display:flex;flex-direction:column;gap:6px;font-size:14px}#side section{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px}#side h3{margin:0 0 8px;font-size:15px;color:var(--green)}
+#side:empty{display:none}
+.cal,.facts{list-style:none;margin:0;padding:0}.cal li{display:grid;grid-template-columns:48px 1fr auto;gap:8px;padding:5px 0;border-top:1px solid var(--line)}.cal li:first-child{border:0}
+.time{font-weight:600}.status{color:var(--red);font-size:13px}.facts li{padding:4px 0;border-top:1px solid var(--line)}.facts li:first-child{border:0}
+@media(max-width:900px){main{grid-template-columns:minmax(0,1fr)}#side{order:2}}
+</style>
+<header><h1>Entreprenörskapslyftet</h1><span id="clock" aria-live="polite"></span></header>
+<main>
+<div id="story" aria-live="off"><h2 tabindex="-1">Vad gör du före klockan 16?</h2><p>Laddar spelet …</p></div>
+<aside id="side" aria-label="Planeringshorisont"></aside>
+</main>
+<style>
+.choices{display:grid;gap:10px;margin:12px 0}
+.choice{display:flex;justify-content:space-between;align-items:center;gap:16px;text-align:left;min-height:52px;padding:12px 16px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--ink);cursor:pointer;font-weight:600}
+.choice:hover{background:var(--pale);border-color:var(--green)}.cost{font-weight:400;font-size:14px;color:var(--muted);white-space:nowrap}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:18px}
+button.primary,.row button{min-height:46px;padding:10px 18px;border-radius:10px;border:1px solid var(--green);background:var(--panel);color:var(--green);font-weight:600;cursor:pointer}
+button.primary{background:var(--green);color:var(--panel)}button.ghost{border-color:transparent;text-decoration:underline}
+.result{border-left:4px solid var(--green);background:var(--pale);padding:10px 18px;margin:16px 0;border-radius:0 10px 10px 0}
+.when{font:600 13px var(--sans)!important;color:var(--green);margin:0 0 4px}
+fieldset{border:0;padding:0;margin:20px 0}legend{font-weight:700;font-size:17px;margin-bottom:10px}
+.tracks,.offers{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px}.tracks legend,.offers legend{grid-column:1/-1}
+.profiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px}
+.card{display:flex;flex-direction:column;gap:6px;padding:16px;border:1px solid var(--line);border-radius:12px;background:var(--panel);cursor:pointer;position:relative}
+.card input{position:absolute;opacity:0}.card:has(input:checked){border:2px solid var(--green);background:var(--pale)}.card:has(input:focus-visible){outline:3px solid var(--red)}
+.t-name{font-weight:700;font-size:17px}.t-tag{color:var(--muted);font-size:14px}.t-teaser{font:15px/1.5 var(--serif)}
+.opt{display:flex;gap:10px;align-items:flex-start;padding:10px 0;border-top:1px solid var(--line);cursor:pointer}.opt input{width:20px;height:20px;margin-top:3px;accent-color:var(--green)}
+.conf{display:flex;flex-wrap:wrap;gap:8px}.pill{display:flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:999px;padding:8px 14px;cursor:pointer}.pill input{accent-color:var(--green)}
+.note,.preview{background:var(--pale);border-radius:10px;padding:10px 16px}.preview:empty{display:none}.preview ul{margin:0;padding-left:18px}
+.hero p{font:19px/1.6 var(--serif);max-width:62ch}
+</style>
+<style>
+.medals{display:grid;gap:10px;margin:14px 0}.medal{display:flex;flex-direction:column;border:2px solid var(--green);border-radius:12px;padding:12px 16px}.medal span{font-size:14px;color:var(--muted)}
+.letter{list-style:none;padding:0;margin:0}.letter li{border-top:1px solid var(--line);padding:10px 0}.letter p{margin:.2em 0;max-width:72ch}
+.cause{display:inline-block;font-size:13px;color:var(--muted);background:var(--pale);border-radius:6px;padding:0 6px;margin-left:4px}
+figure{margin:8px 0}#chart{width:100%;display:block}figcaption{font-size:13px;color:var(--muted)}
+#chart .line{fill:none;stroke:var(--green);stroke-width:2.5}#chart .grid{stroke:var(--line)}#chart .zero{stroke:var(--ink);stroke-width:1.2}#chart .neg{fill:var(--red);opacity:.08}
+#chart .lbl{font:12px var(--sans);fill:var(--muted)}#chart .warn{fill:var(--red);font-weight:600}#chart .dot{fill:var(--green)}#chart .dot-neg{fill:var(--red)}
+table{border-collapse:collapse;width:100%;font-size:14px;margin:8px 0}th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:top}.num{text-align:right;white-space:nowrap}tr.later td{color:var(--muted)}
+.rels{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px}.rel{border:1px solid var(--line);border-radius:10px;padding:10px 14px}.rel p{margin:.2em 0}.delta{font-weight:700;color:var(--green)}.delta.down{color:var(--red)}
+.promises{list-style:none;padding:0}.promises li{padding:6px 0;border-top:1px solid var(--line)}
+.st{display:inline-block;min-width:110px;font-size:13px;font-weight:700}.st-brutet{color:var(--red)}.st-hållet{color:var(--green)}.st-omförhandlat{color:var(--muted)}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:18px}
+textarea{width:100%;font:16px var(--sans);padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--ink)}.share{border-top:1px solid var(--line);margin-top:20px}
+.reflect{background:var(--pale);border-radius:12px;padding:4px 18px 10px;margin-top:20px}
+details{margin-top:12px}summary{cursor:pointer;font-weight:600;color:var(--green);min-height:32px}
+.debug pre{font-size:12px;background:var(--bg);padding:10px;border-radius:8px;max-height:320px}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+<!--APP-->
+</body>
+</html>
