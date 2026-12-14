@@ -2,9 +2,10 @@ import { formatKr, projectBalance, type Ore } from "../engine/core";
 import { TRACK_ORDER } from "../engine/content";
 import { chapterDef, chapterInfo, firstWeek, SEASON_LENGTH } from "../engine/season";
 import { previewDeal, firstDifference } from "../engine/compare";
+import { afterCalendar, standingCommitments, deliverySignals } from "../engine/after";
 import { clockFor, clockLine, dayRange, hedvigAbsence, seasonWeek } from "../engine/calendar";
 import {
-  INTRO, ABOUT, PROFILES, FACTS, PREBOARD, preBoardResult, BOARD_OPENING, BOARD, boardResult,
+  INTRO, ABOUT, PROFILES, LIFE, FACTS, PREBOARD, preBoardResult, BOARD_OPENING, BOARD, boardResult,
   BLOCKS_OPENING, actionLabel, actionCost, actionResult, PREDICTION_INTRO, HOME, MEDAL_TEXT, CAUSE_TEXT,
   CRISIS_OPENING, CRISIS_TEXT, WARNING_CHOICES, PREDICTION2_INTRO,
 } from "../engine/common";
@@ -14,17 +15,17 @@ import {
   BLOCKS, HORIZON, DEAL_DAY, GRANT, isWeekend, outlook, opening, carryFrom, freshCarry, outstandingDebts, debtDueDay, openReceivablesAt,
 } from "../engine/sim";
 import {
-  newGame, step, replay, replayPartial, choicesOf, toSave, outcomeOf, rewind, rewindPoints, pendingRequest, summarize, type ChapterSummary, STOPS, SAVE_VERSION, validateSave, type Command, type Game, type SaveFile,
+  newGame, step, blocksFor, replay, replayPartial, choicesOf, toSave, outcomeOf, rewind, rewindPoints, pendingRequest, summarize, type ChapterSummary, STOPS, SAVE_VERSION, validateSave, type Command, type Game, type SaveFile,
 } from "../engine/campaign";
 import { Store, newId, KEY, type Slot } from "./storage";
 import { termsIn } from "./glossary";
 import { roleView, roleClick, roleSubmit, startRole, resumeRole, hasSavedRole } from "./roleplay";
-import type { Board, Home, Mandate, Offer, Outcome, PreBoard, Prediction, Prediction2, ProfileId, TrackId, CrisisChoice, WarningChoice, DealChoice, PersonKey } from "../engine/types";
+import type { Board, Home, Mandate, Offer, Outcome, PreBoard, Prediction, Prediction2, ProfileId, LifeId, TrackId, CrisisChoice, WarningChoice, DealChoice, PersonKey } from "../engine/types";
 
 // ---------------- Tillstånd och lagring ----------------
 
 let game: Game | null = null;
-let pick = { track: "digital" as TrackId, profile: "forskare" as ProfileId };
+let pick = { track: "digital" as TrackId, profile: "forskare" as ProfileId, life: "heltid" as LifeId };
 let notice = "";
 const store = new Store((() => {
   try {
@@ -293,6 +294,11 @@ const VIEWS: Record<Game["phase"] | "start", () => string> = {
       ${(Object.keys(PROFILES) as ProfileId[]).map((id) => `<label class="card slim"><input type="radio" name="profile" value="${id}" ${pick.profile === id ? "checked" : ""}>
         <span class="t-name">${esc(PROFILES[id].name)}</span><span class="t-tag">${esc(PROFILES[id].line)}</span><span class="t-teaser">${esc(PROFILES[id].detail)}</span></label>`).join("")}
     </fieldset>
+    <fieldset class="profiles"><legend>Din vardag</legend>
+      ${(Object.keys(LIFE) as LifeId[]).map((id) => `<label class="card slim"><input type="radio" name="life" value="${id}" ${pick.life === id ? "checked" : ""}>
+        <span class="t-name">${esc(LIFE[id].name)}</span><span class="t-tag">${esc(LIFE[id].line)}</span></label>`).join("")}
+    </fieldset>
+    <p class="small">Vill du börja kort? Med <b>Hoppa till nästa beslut</b> under spelets dagar tar kapitel 1 cirka 10–15 minuter. Kapitlet slutar med ett löfte du har levererat eller inte, och ett besked från motparten.</p>
     <div class="row"><button class="${saved ? "" : "primary"}" data-act="begin">${saved ? "Börja en ny säsong" : "Börja vecka 1"}</button></div>`;
   },
 
@@ -302,7 +308,7 @@ const VIEWS: Record<Game["phase"] | "start", () => string> = {
     return `<p class="chapter-tag">Kapitel ${info.n} av ${SEASON_LENGTH} · ${esc(info.title)} · ${esc(info.weeks)}</p>
       <h2 tabindex="-1">Om tolv minuter börjar styrelsemötet</h2>
       <p class="lead">${esc(info.theme)}</p>
-      ${game!.carry ? carriedBox() : `<p class="profile-line">${esc(PROFILES[game!.profile].line)}</p>`}
+      ${game!.carry ? carriedBox() : `<p class="profile-line">${esc(PROFILES[game!.profile].line)} ${esc(LIFE[game!.life].line)}</p>`}
       ${p(t.opening.slice(1))}
       <h3>Du hinner en sak innan mötet</h3>
       <div class="choices">${(Object.keys(PREBOARD) as PreBoard[]).map((k) => choiceBtn("pre", k, k === "specialist" ? `Fråga ${t.specialist.name} hur läget ser ut` : PREBOARD[k].label, PREBOARD[k].cost)).join("")}</div>`;
@@ -316,12 +322,13 @@ const VIEWS: Record<Game["phase"] | "start", () => string> = {
     const g = game!;
     const t = T();
     const k = know();
-    const left = BLOCKS - g.actions.length;
+    const total = blocksFor(g);
+    const left = total - g.actions.length;
     const avail = availableActions(g.profile).filter((a) => !g.actions.includes(a) && !(a === "alex" && k.alexArranged));
     return `<div class="result"><p class="when">14.00 · Styrelsen</p>${p(boardResult(g.board!, g.preBoard === "prognos", t, OP()))}</div>
-      <h2 tabindex="-1">Tre halvtimmar till klockan 16</h2>${p(BLOCKS_OPENING)}
+      <h2 tabindex="-1">${total === 3 ? "Tre" : "Två"} halvtimmar till klockan 16</h2>${p(total === 3 ? BLOCKS_OPENING : ["Du kommer från jobbet 14.30. Två halvtimmar kvar. Varje halvtimme räcker till en sak."])}
       ${blockLog()}
-      <h3>${left === 3 ? "Vad gör du först?" : `Du har ${left} spelblock kvar`}</h3>
+      <h3>${left === total ? "Vad gör du först?" : `Du har ${left} spelblock kvar`}</h3>
       <div class="choices">${avail.map((a) => choiceBtn("choice", a, actionLabel(a, t), actionCost(a, t))).join("")}</div>
       <div class="row"><button class="ghost" data-act="end-blocks">Jag har det jag behöver</button></div>`;
   },
@@ -353,7 +360,7 @@ const VIEWS: Record<Game["phase"] | "start", () => string> = {
         ${(["inget", "grans", "fritt"] as Mandate[]).map((m) => `<label class="opt"><input type="radio" name="mandate" value="${m}" required> <span>${esc(t.mandateText[m])}</span></label>`).join("")}</fieldset>
       ${k.alexArranged ? `<p class="note">Alex vet redan att det kan bli sent och har lovat att hämta.</p>` :
         `<fieldset class="q"><legend>Hämtningen klockan 17</legend><p class="small">Om du lovar något som kräver dig efter 16, eller inte delegerar, hinner du inte till förskolan själv.</p>
-        ${(["ringt", "sms", "inget"] as Home[]).map((h) => `<label class="opt"><input type="radio" name="home" value="${h}" required> <span>${esc(HOME[h])}</span></label>`).join("")}</fieldset>`}
+        ${(["ringt", "sms", "inget"] as Home[]).filter((h) => !(h === "inget" && LIFE[game!.life].mustArrange)).map((h) => `<label class="opt"><input type="radio" name="home" value="${h}" required> <span>${esc(HOME[h])}</span></label>`).join("")}</fieldset>`}
       <div id="preview" class="preview" aria-live="polite"></div>
       <div class="row"><button class="primary" type="submit">Ge beskedet</button></div></form>`;
   },
@@ -365,7 +372,7 @@ const VIEWS: Record<Game["phase"] | "start", () => string> = {
     const o = outcomeOf(g)!;
     const c = o.crises.find((x) => x.day === g.day)!;
     const due = c.outflows.reduce((a, e) => a - e.amount, 0);
-    return `${dayEvents(g.prevDay + 1, g.day - 1)}<h2 tabindex="-1">Kassan räcker inte i dag</h2>${p(CRISIS_OPENING(cap(dayLabel(g.day)), formatKr(c.balanceBefore), formatKr(due), formatKr(c.gap)))}
+    return `${dayEvents(fromDay(g), g.day - 1)}<h2 tabindex="-1">Kassan räcker inte i dag</h2>${p(CRISIS_OPENING(cap(dayLabel(g.day)), formatKr(c.balanceBefore), formatKr(due), formatKr(c.gap)))}
       <ul class="facts">${c.outflows.map((e) => `<li>${esc(e.label)}: ${formatKr(-e.amount)}</li>`).join("")}</ul>
       ${hedvigAway(g.day, g.chapter) ? `<p class="small">${esc(chapterInfo(g.chapter).hedvigAwayText)} Hon går inte att nå i dag.</p>` : ""}
       <div class="choices">${c.options.map((x) => choiceBtn("crisis", x.id, (x.available || x.id !== "faktura" ? CRISIS_TEXT[x.id].label(formatKr(x.amount)) : "Sälj en skickad faktura"), x.cost > 0 ? `${x.detail} Kostnad: ${formatKr(x.cost)}.` : x.detail, !x.available, x.available ? "" : x.why ?? "")).join("")}</div>`;
@@ -374,7 +381,7 @@ const VIEWS: Record<Game["phase"] | "start", () => string> = {
   request: () => {
     const g = game!;
     const r = pendingRequest(g)!;
-    return `${dayEvents(g.prevDay + 1, g.day - 1)}<h2 tabindex="-1">${esc(r.from)} hör av sig</h2>
+    return `${dayEvents(fromDay(g), g.day - 1)}<h2 tabindex="-1">${esc(r.from)} hör av sig</h2>
       <p class="small">${esc(r.from)}, ${esc(r.role)}</p>${p(r.text)}
       <div class="choices">${r.options.map((x) => choiceBtn("reply", x.id, x.label, x.detail)).join("")}
       ${choiceBtn("reply", "ignorera", "Svara inte nu", "Dagen går vidare. Det som händer då händer utan ditt svar.")}</div>`;
@@ -391,7 +398,7 @@ const VIEWS: Record<Game["phase"] | "start", () => string> = {
     const t = T();
     const o = outcomeOf(game!)!;
     const opts = t.deal.options(o.week1);
-    return `${dayEvents(game!.prevDay + 1, DEAL_DAY)}<h2 tabindex="-1">${esc(t.deal.title)}</h2>${p(PREDICTION2_INTRO)}
+    return `${dayEvents(fromDay(game!), DEAL_DAY)}<h2 tabindex="-1">${esc(t.deal.title)}</h2>${p(PREDICTION2_INTRO)}
       <p>${esc(t.deal.who.name)}, ${esc(t.deal.who.role)}, har bett om ett möte. Du vet att det handlar om pengar mot ett åtagande. Villkoren har kommit i förväg:</p>
       <ul class="facts terms">${opts.map((x) => `<li><b>${esc(x.label)}.</b> ${esc(x.detail)}${x.available ? "" : ` <span class="why">Stängt: ${esc(x.why ?? "")}</span>`}</li>`).join("")}</ul>
       <form id="pred2">
@@ -473,7 +480,7 @@ function dayEvents(from: number, to: number): string {
 function dayView(): string {
   const g = game!;
   const o = outcomeOf(g)!;
-  const from = g.prevDay + 1;
+  const from = fromDay(g);
   const quiet = !o.consequences.some((c) => c.day >= from && c.day <= g.day);
   const next = STOPS.find((d) => d > g.day);
   const nextLabel = g.day >= HORIZON ? "Läs slutbrevet" : `Vidare till ${stopLabel(next!).toLowerCase()}`;
@@ -485,7 +492,13 @@ function dayView(): string {
       <figcaption>Heldragen linje: bokfört. Streckad: prognos utifrån det du vet i dag.</figcaption></figure>
       ${chartSummary(o, g.day)}
       ${upcoming(o, g.day)}</section>
-    <div class="row"><button class="primary" data-act="next">${esc(nextLabel)}</button></div>`;
+    <div class="row"><button class="primary" data-act="next">${esc(nextLabel)}</button>${g.day < HORIZON - 1 ? `<button data-act="skip">Hoppa till nästa beslut</button>` : ""}</div>`;
+}
+
+/** Första dagen vyn ska visa händelser för. Efter ett hopp visas allt som hänt sedan hoppet började. */
+let skipFrom: number | null = null;
+function fromDay(g: Game): number {
+  return skipFrom ?? g.prevDay + 1;
 }
 
 /** Diagrammet i ord: saldo i dag, första gap och lägsta saldo. Läses av skärmläsare och syns på smala skärmar. */
@@ -649,7 +662,7 @@ function endView(): string {
       ${o.receivables.some((r) => r.sold) ? `<p class="small">Sålda fakturor: ${o.receivables.filter((r) => r.sold).map((r) => `${esc(r.label)}, ${formatKr(r.amount)} såld dag ${r.sold!.day} för ${formatKr(r.sold!.net)}`).join("; ")}.</p>` : ""}
       ${owed.length ? `<p class="small">Lån som inte är betalda: ${owed.map((d) => `${esc(d.label)} ${formatKr(d.amount)}, återbetalas dag ${debtDueDay(o, d)}`).join("; ")}.</p>` : ""}</details>
     </section>
-    ${last ? outlookView(o) : carryOverView(o)}
+    ${last ? outlookView(o) + afterSeasonView(o) : carryOverView(o)}
     <section><h3>Relationer</h3><div class="rels">${(Object.keys(o.relations) as PersonKey[]).map((key) => {
       const r = o.relations[key];
       return `<div class="rel"><p><b>${esc(personName(key, t))}</b> ${esc(LEVEL(r.end))}${r.end !== r.start ? ` <span class="delta ${r.end < r.start ? "down" : ""}">${r.end > r.start ? "↑" : "↓"} ${Math.abs(r.end - r.start)}</span>` : ""}</p>
@@ -756,6 +769,23 @@ function seasonLetter(o: Outcome): string {
 }
 
 const KIND: Record<string, string> = { avtalat: "avtalat", fordran: "fordran", lan: "lån", fast: "fast kostnad" };
+
+/** De 90 dagarna efter säsongen: kalender med ägare och belopp, åtaganden och om leveransen håller. */
+function afterSeasonView(o: Outcome): string {
+  const g = game!;
+  const cal = afterCalendar(g.track, o);
+  const standing = standingCommitments(o);
+  const signals = deliverySignals(g.track, o);
+  const mark = { håller: "Håller", spricker: "Spricker", osäkert: "Osäkert" } as const;
+  return `<section class="after" aria-labelledby="h-after"><h3 id="h-after">Efter säsongen: 90 dagar med ägare</h3>
+    <p class="small">Det som redan är avtalat efter vecka 9, vem som ska se till att det blir gjort och vad det kostar eller ger.</p>
+    ${cal.length ? `<div class="scroll"><table class="stack"><thead><tr><th>Vecka</th><th>Post</th><th>Ägare</th><th class="num">Belopp</th></tr></thead><tbody>
+      ${cal.map((x) => `<tr><td>vecka ${x.week}</td><td>${esc(x.label)}</td><td>${esc(x.owner)}</td><td class="num">${x.amount === null ? "–" : formatKr(x.amount, { sign: true })}</td></tr>`).join("")}</tbody></table></div>` : "<p>Inga avtalade poster efter vecka 9.</p>"}
+    ${standing.length ? `<h4>Åtaganden som gäller hela perioden</h4><ul class="facts">${standing.map((x) => `<li>${esc(x.text)} <span class="small">· ${esc(x.owner)}</span></li>`).join("")}</ul>` : ""}
+    <h4>Kan bolaget leverera igen utan dig?</h4>
+    <ul class="facts signals">${signals.map((x) => `<li class="sig-${x.verdict}"><b>${mark[x.verdict]}.</b> ${esc(x.text)}</li>`).join("")}</ul>
+  </section>`;
+}
 
 function outlookView(o: Outcome): string {
   const g = game!;
@@ -1072,8 +1102,9 @@ document.addEventListener("click", (ev) => {
   if (d.act === "begin") {
     pick.track = ((document.querySelector("input[name=track]:checked") as HTMLInputElement | null)?.value as TrackId) ?? pick.track;
     pick.profile = ((document.querySelector("input[name=profile]:checked") as HTMLInputElement | null)?.value as ProfileId) ?? pick.profile;
+    pick.life = ((document.querySelector("input[name=life]:checked") as HTMLInputElement | null)?.value as LifeId) ?? pick.life;
     confirmReplace("Börja en ny säsong", () => {
-      replaceWith(newGame(pick.track, pick.profile, newSeed()), freshName(pick.track));
+      replaceWith(newGame(pick.track, pick.profile, newSeed(), 1, undefined, pick.life), freshName(pick.track));
       render(); focusTop();
     });
   } else if (d.act === "resume") {
@@ -1157,6 +1188,21 @@ document.addEventListener("click", (ev) => {
     last?.focus();
   } else if (d.act === "end-blocks") run({ t: "endBlocks" });
   else if (d.act === "next") run({ t: "next" });
+  else if (d.act === "skip") {
+    // Spela fram dag för dag tills spelet stannar för ett beslut eller kapitlet tar slut.
+    const start = game!.prevDay + 1;
+    try {
+      while (game && game.phase === "day") game = step(game, { t: "next" });
+      notice = "";
+    } catch (e) {
+      notice = (e as Error).message;
+    }
+    skipFrom = start;
+    save();
+    render();
+    skipFrom = null;
+    focusTop();
+  }
   else if (d.crisis) run({ t: "crisis", day: game!.day, v: d.crisis as CrisisChoice });
   else if (d.reply) run({ t: "reply", id: pendingRequest(game!)!.id, v: d.reply });
   else if (d.warning) run({ t: "warning", v: d.warning as WarningChoice });
@@ -1177,11 +1223,11 @@ document.addEventListener("click", (ev) => {
   } else if (d.act === "new-world") {
     const g0 = game!;
     confirmReplace("Spela samma bolag i en ny omvärld", () => {
-      replaceWith(newGame(g0.track, g0.profile, newSeed()), freshName(g0.track));
+      replaceWith(newGame(g0.track, g0.profile, newSeed(), 1, undefined, g0.life), freshName(g0.track));
       render(); focusTop();
     });
   } else if (d.act === "restart") {
-    pick = { track: game!.track, profile: game!.profile };
+    pick = { track: game!.track, profile: game!.profile, life: game!.life };
     confirmReplace("Byt bolag", () => {
       replaceWith(null, "");
       render(); focusTop();
@@ -1306,7 +1352,7 @@ function share(btn: HTMLButtonElement) {
 
 {
   const s = loadSaved();
-  if (s) pick = { track: s.game.track, profile: s.game.profile };
+  if (s) pick = { track: s.game.track, profile: s.game.profile, life: s.game.life };
 }
 game = null; // startskärmen visar alltid valet att fortsätta eller börja om
 render();

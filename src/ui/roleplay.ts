@@ -4,14 +4,15 @@
  */
 import { formatKr } from "../engine/core";
 import {
-  type Assessment, type FounderNeed, type LivNeed, type LivReply, type Point, type RoleId,
+  type Assessment, type FounderNeed, type ObserverDecision,
+  OBSERVER_CHOICES, BOARD_LIMITS, BOARD_REPORTS, BOARD_REVIEWS, type LivNeed, type LivReply, type Point, type RoleId,
   FOUNDER_NEED, LIV_NEED, OBSERVERS, POINTS, QUESTIONS, ROLE_NAMES, SHARED,
   forward, founderPolicy, livAnswer, privateCard, roleWorld, scoreAssessment, termsFor,
 } from "../engine/roleplay";
 
 const KEY = "entreprenorskapslyftet-v4-rollovning";
 
-type Step = "intro" | "handover" | "underlag" | "fragor" | "bedomning" | "forhandling" | "svar" | "framat" | "las-motpart" | "slut";
+type Step = "intro" | "handover" | "underlag" | "fragor" | "bedomning" | "eget-beslut" | "forhandling" | "svar" | "framat" | "las-motpart" | "slut";
 
 interface Round {
   role: RoleId; // spelarens roll i solo; grundarens plats i par
@@ -21,6 +22,7 @@ interface Round {
   founderFinal: "original" | "avsta" | null;
   deal: boolean | null;
   dealPoint: Point | null;
+  obs?: ObserverDecision; // ett observerande perspektivs eget beslut
 }
 
 interface RP {
@@ -111,7 +113,7 @@ export function roleView(): string {
           <label class="opt"><input type="radio" name="mode" value="solo" checked> <span>En spelare. Spelet spelar den andra parten.</span></label>
           <label class="opt"><input type="radio" name="mode" value="par"> <span>Två spelare på samma skärm: en grundare och en Liv. Ni lämnar över mellan stegen.</span></label></fieldset>
         <fieldset class="q"><legend>Din roll, om du spelar ensam</legend>
-          ${(["grundare", "liv", ...OBSERVERS] as RoleId[]).map((id, i) => `<label class="opt"><input type="radio" name="role" value="${id}" ${i === 0 ? "checked" : ""}> <span><b>${esc(ROLE_NAMES[id])}</b>${OBSERVERS.includes(id) ? ". Du ser mötet, gör din egen uppgift och bedömer utfallet." : ". Du förhandlar."}</span></label>`).join("")}</fieldset>
+          ${(["grundare", "liv", ...OBSERVERS] as RoleId[]).map((id, i) => `<label class="opt"><input type="radio" name="role" value="${id}" ${i === 0 ? "checked" : ""}> <span><b>${esc(ROLE_NAMES[id])}</b>${OBSERVERS.includes(id) ? ". Du följer mötet, fattar ett eget beslut och ser vad det ledde till." : ". Du förhandlar."}</span></label>`).join("")}</fieldset>
         <div class="row"><button class="primary" type="submit">Börja</button><button type="button" class="ghost" data-rp="leave">Tillbaka till startsidan</button></div></form>`;
     case "handover": {
       const to = r.turn === "grundare" ? "grundaren" : "Liv";
@@ -156,6 +158,20 @@ export function roleView(): string {
           <label class="opt"><input type="radio" name="otherLimit" value="vet-inte"> <span>Jag vet inte</span></label></fieldset>
         ${task ? `<label for="rp-note" class="small">${esc(task)}</label><textarea id="rp-note" name="note" rows="4"></textarea>` : ""}
         <div class="row"><button class="primary" type="submit">Lås bedömningen</button></div></form>`;
+    }
+    case "eget-beslut": {
+      const role = seat();
+      const def = OBSERVER_CHOICES[role]!;
+      const radio = (name: string, opts: readonly (readonly [string, string])[]) => opts.map(([v, l], i) => `<label class="opt"><input type="radio" name="${name}" value="${v}" ${i === 0 ? "" : ""} required> <span>${esc(l)}</span></label>`).join("");
+      return `${head}<h2 tabindex="-1">Ditt beslut: ${esc(ROLE_NAMES[role])}</h2>
+        <p>Mötet mellan grundaren och Liv pågår. Ditt beslut gäller oavsett hur det går, och du ser följderna efter 90 dagar.</p>
+        <form id="rp-obs">
+        ${role === "styrelse"
+          ? `<fieldset class="q"><legend>Vd:s beloppsgräns utan styrelsebeslut</legend>${radio("limit", BOARD_LIMITS)}</fieldset>
+             <fieldset class="q"><legend>När ska vd rapportera?</legend>${radio("report", BOARD_REPORTS)}</fieldset>
+             <fieldset class="q"><legend>När ska beslutet prövas om?</legend>${radio("review", BOARD_REVIEWS)}</fieldset>`
+          : `<fieldset class="q"><legend>${esc(def.question)}</legend>${def.options.map((o) => `<label class="opt"><input type="radio" name="choice" value="${o.id}" required> <span><b>${esc(o.label)}</b><br><span class="small">${esc(o.detail)}</span></span></label>`).join("")}</fieldset>`}
+        <div class="row"><button class="primary" type="submit">Fatta beslutet</button></div></form>`;
     }
     case "forhandling": {
       const role = seat();
@@ -210,7 +226,7 @@ function framat(head: string): string {
   const r = rp!;
   const w = roleWorld(r.seed);
   const c = cur();
-  const f = forward(termsFor(c.dealPoint ?? "avsta", !!c.deal), w);
+  const f = forward(termsFor(c.dealPoint ?? "avsta", !!c.deal), w, c.obs);
   const role = r.mode === "solo" ? c.role : "grundare";
   const a = r.assess[key(r.mode === "solo" ? role : "grundare")];
   const b = r.mode === "par" ? r.assess[key("liv")] : null;
@@ -235,6 +251,7 @@ function framat(head: string): string {
       <div><span class="k">Grundarna äger</span><span class="v">${(f.founders / 10000).toLocaleString("sv-SE")} %</span></div>
     </div>
     <section class="note"><h3>När avtalet användes</h3><p>${esc(f.rightUsed)}</p></section>
+    ${c.obs ? `<section class="note private"><h3>Ditt beslut</h3><p><b>${esc(f.verdict)}</b></p>${f.personal.map((x) => `<p>${esc(x)}</p>`).join("")}</section>` : ""}
     <section><h3>Bedömningen du låste</h3><ul class="facts">${score(r.mode === "solo" ? role : "grundare", a)}${b ? score("liv", b) : ""}</ul>
       ${r.mode === "solo" && OBSERVERS.includes(role) ? `<p class="small">Din uppgift: ${esc(r.notes[key(role)] || "inget skrivet")}</p>` : ""}</section>
     <div class="row">${r.round === 1 ? `<button class="primary" data-rp="swap">Byt roll och spela om samma läge</button>` : `<button class="primary" data-rp="to-slut">Avsluta övningen</button>`}</div>`;
@@ -244,7 +261,7 @@ function slut(head: string): string {
   const r = rp!;
   const w = roleWorld(r.seed);
   const rows = r.rounds.map((c, i) => {
-    const f = forward(termsFor(c.dealPoint ?? "avsta", !!c.deal), w);
+    const f = forward(termsFor(c.dealPoint ?? "avsta", !!c.deal), w, c.obs);
     return `<tr><td>Omgång ${i + 1}</td><td>${esc(r.mode === "solo" ? ROLE_NAMES[c.role] : i === 0 ? "Som i början" : "Bytta roller")}</td><td>${esc(c.deal ? (c.dealPoint === "original" ? "ursprungliga villkor" : POINTS[c.dealPoint as keyof typeof POINTS].label.split(":")[0].toLowerCase()) : "ingen affär")}</td><td class="num">${formatKr(f.cash[f.cash.length - 1].balance)}</td><td>${(f.founders / 10000).toLocaleString("sv-SE")} %</td></tr>`;
   });
   return `${head}<h2 tabindex="-1">Vilken fråga hade gjort det möjligt att ge ett bättre besked första gången?</h2>
@@ -410,8 +427,16 @@ export function roleSubmit(f: HTMLFormElement): boolean {
       go("handover");
     } else {
       computerMoves();
-      go(cur().role === "grundare" ? "forhandling" : OBSERVERS.includes(cur().role) ? "framat" : "forhandling");
+      go(OBSERVERS.includes(cur().role) ? "eget-beslut" : "forhandling");
     }
+    return true;
+  }
+  if (f.id === "rp-obs") {
+    const c = cur();
+    c.obs = c.role === "styrelse"
+      ? { role: "styrelse", choice: "beslut", limit: String(fd.get("limit") ?? "100000"), report: String(fd.get("report") ?? "30"), review: String(fd.get("review") ?? "inget") }
+      : { role: c.role, choice: String(fd.get("choice") ?? "") };
+    go("framat");
     return true;
   }
   if (f.id === "rp-final") {

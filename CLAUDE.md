@@ -23,13 +23,15 @@ Entreprenörskapslyftet är ett webbaserat textdrama på svenska för vuxna som 
 - **En kalender**: `src/engine/calendar.ts` ger säsongsvecka, klockslag och Hedvigs frånvaro per kapitel. Skriv inga veckor eller dagar för hand i vyerna.
 - **Innehållsversioner** (`src/engine/version.ts`): en ny scen som kan stoppa spelet får `since` med den innehållsversion den infördes i, så att äldre sparfiler spelas upp med sina egna regler. Lägg till en ny version i `CONTENTS` och nya fixturer när innehållet ändras. Se `docs/sparfil.md`.
 - **Fredagens möte** visas sida vid sida (`src/engine/compare.ts`): pengar till dag 14 och 30/60/90 dagar mot att avstå, åtaganden och beslutsrätt. Ge alternativ som ändrar vem som bestämmer ett `control`-fält. Återkommande intäkter och kostnader läggs med `c.recurring()`, men bara i kapitel 4 eller när nästa kapitel inte redan räknar med flödet i `baseFor`.
+- **Grundarens vardag** (`LIFE` i `src/engine/common.ts`): heltid, deltid, studier eller omsorg. Den sätter hushållets buffert i kapitel 1, antalet spelblock före 16 (`blocksFor`) och om hämtningen måste ordnas. Fältet `life` i sparfilen saknas för heltid.
+- **Efter säsongen** (`src/engine/after.ts`): kalender för de 90 dagarna efter vecka 9 med ägare och belopp, åtaganden som gäller hela perioden och signaler om leveransen håller. Räknas bara ur utfallet.
 - **Rollövningen** (`src/engine/roleplay.ts`, `src/ui/roleplay.ts`, `docs/rollovning.md`) är fristående och rör inte säsongens sparfil.
 - **Lagringen** ligger i `src/ui/storage.ts`: ett aktivt genomspel med id och revision, ett arkiv med de tolv senaste och utkast till formulär. Allt som ersätter ett genomspel ska gå via `replaceWith()`/`confirmReplace()` i `app.ts` så att det gamla hamnar i arkivet. Sparfiler från publicerade versioner ligger i `tests/fixtures/` och ska fortsätta gå att spela upp; ändra dem aldrig.
 
 ## Arbetssätt
 
 - Kör `npm run check` före varje commit. Alla tester ska gå igenom.
-- Spela igenom ändrade vyer i en headless webbläsare (Playwright) i dator- och mobilformat innan de publiceras. `npm run e2e` kör webbläsartestet i `e2e/smoke.mjs` (320 och 1280 pixlar); lokalt kan `CHROMIUM_PATH` peka på en befintlig Chromium.
+- Spela igenom ändrade vyer i en headless webbläsare (Playwright) i dator- och mobilformat innan de publiceras. `npm run e2e` kör webbläsartestet i `e2e/smoke.mjs` (320, 640, 844×390 och 1280 pixlar, fokus, tangentbord, axe-core med färgkontrast, rollövningen i alla roller); lokalt kan `CHROMIUM_PATH` peka på en befintlig Chromium.
 - Arbeta på en gren och öppna en pull request mot `main`, om inte användaren säger något annat. Användaren har godkänt (2026-12-14) att Claude skapar pull requests och gör ändringar i Supabase-projektet. Användaren har också godkänt (2026-12-14) att Claude slår ihop sina egna pull requests till `main` när alla tester är gröna.
 - Prototypen publiceras också som claude.ai-artefakt med slug `52017eda-99c0-4e4b-9449-4f116b946854`. Bygg den med `SUPABASE_URL="" npm run build`, eftersom den versionen inte kan nå Supabase, och republicera `dist/index.html`. Den riktiga speltestversionen ligger på GitHub Pages.
 

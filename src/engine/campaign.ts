@@ -1,3 +1,4 @@
+import { LIFE } from "./common";
 // Kampanjen: två spelveckor från torsdag dag 0 till torsdag dag 14.
 // Allt tillstånd återskapas ur en lista av kommandon. Listan är sparfilen.
 // Samma spår, profil, frö och kommandon ger alltid samma spel.
@@ -12,6 +13,7 @@ import type {
   CrisisChoice,
   DealChoice,
   Home,
+  LifeId,
   Mandate,
   Offer,
   Outcome,
@@ -48,6 +50,7 @@ export interface SaveFile {
   track: TrackId;
   profile: ProfileId;
   seed: number;
+  life?: LifeId; // grundarens vardag; saknas i äldre sparfiler och betyder då heltid
   commands: Command[];
 }
 
@@ -85,6 +88,7 @@ export interface Game {
   profile: ProfileId;
   seed: number;
   content: string; // innehållsversionen genomspelet började med
+  life: LifeId;
   commands: Command[];
   phase: Phase;
   day: number; // dagen grundaren befinner sig på
@@ -107,9 +111,9 @@ export interface Game {
 /** Dagar då spelet stannar. Helgen visas som ett stopp på söndagen. */
 export const STOPS = [0, 1, 3, 4, 5, 6, 7, 8, 10, 11, 12, 13, 14];
 
-export function newGame(track: TrackId, profile: ProfileId, seed: number, chapter = 1, content: string = CONTENT_VERSION): Game {
+export function newGame(track: TrackId, profile: ProfileId, seed: number, chapter = 1, content: string = CONTENT_VERSION, life: LifeId = "heltid"): Game {
   return {
-    track, profile, seed, content, commands: [], phase: "preboard", day: 0, prevDay: -1, chapter, carry: null, results: [],
+    track, profile, seed, content, life, commands: [], phase: "preboard", day: 0, prevDay: -1, chapter, carry: null, results: [],
     preBoard: null, board: null, actions: [], blocksDone: false, prediction: null,
     offer: null, mandate: null, home: null, crises: {}, replies: {}, warning: null, prediction2: null, deal: null,
   };
@@ -121,6 +125,7 @@ export function choicesOf(g: Game): Choices | null {
     preBoard: g.preBoard, board: g.board, actions: g.actions, offer: g.offer, mandate: g.mandate, home: g.home ?? "ringt",
     prediction: g.prediction ?? undefined, crises: g.crises, replies: g.replies, warning: g.warning ?? undefined, deal: g.deal ?? undefined,
     content: g.content,
+    life: g.life,
   };
 }
 
@@ -161,12 +166,12 @@ export function apply(g0: Game, cmd: Command): Game {
       return g;
     case "act": {
       if (g.phase !== "blocks" || g.blocksDone) fail("Spelblocken är slut");
-      if (g.actions.length >= BLOCKS || g.actions.includes(cmd.v)) fail("Samtalet går inte att välja");
+      if (g.actions.length >= blocksFor(g) || g.actions.includes(cmd.v)) fail("Samtalet går inte att välja");
       if (!availableActions(g.profile).includes(cmd.v)) fail("Samtalet finns inte för profilen");
       const k = knowledgeFrom(makeWorld(g.track, g.seed, g.chapter), g.preBoard, g.actions);
       if (cmd.v === "alex" && k.alexArranged) fail("Alex vet redan");
       g.actions.push(cmd.v);
-      if (g.actions.length >= BLOCKS) g.blocksDone = true;
+      if (g.actions.length >= blocksFor(g)) g.blocksDone = true;
       return g;
     }
     case "endBlocks":
@@ -181,6 +186,7 @@ export function apply(g0: Game, cmd: Command): Game {
       return g;
     case "decide":
       if (g.phase !== "decide") fail("Inte beslut nu");
+      if (LIFE[g.life].mustArrange && cmd.home === "inget") fail("Hämtningen måste ordnas");
       g.offer = cmd.offer;
       g.mandate = cmd.mandate;
       g.home = cmd.home;
@@ -242,7 +248,7 @@ export function apply(g0: Game, cmd: Command): Game {
       if (g.chapter >= SEASON_LENGTH) fail("Säsongen är slut");
       const o = outcomeOf(g)!;
       const next: Game = {
-        ...newGame(g.track, g.profile, g.seed, g.chapter + 1, g.content),
+        ...newGame(g.track, g.profile, g.seed, g.chapter + 1, g.content, g.life),
         commands: g.commands,
         carry: carryFrom(g.track, o),
         results: [...g.results, summarize(g, o)],
@@ -309,6 +315,11 @@ export function step(g: Game, cmd: Command): Game {
   return normalize(apply(g, cmd));
 }
 
+/** Antal spelblock före klockan 16: en halvtimme mindre med deltidsjobb. */
+export function blocksFor(g: { life: LifeId }): number {
+  return Math.min(BLOCKS, LIFE[g.life].blocks);
+}
+
 const COMMAND_FIELDS: Record<Command["t"], string[]> = {
   pre: ["v"], board: ["v"], act: ["v"], endBlocks: [], predict1: ["v"], decide: ["offer", "mandate", "home"], next: [],
   crisis: ["day", "v"], reply: ["id", "v"], warning: ["v"], predict2: ["v"], deal: ["v"], chapter: [],
@@ -322,6 +333,7 @@ export function validateSave(x: unknown): SaveFile {
   if (s.v < SAVE_VERSION) fail(`Sparfilen kommer från en äldre version av spelet (version ${s.v}). Den här versionen läser version ${SAVE_VERSION}, och äldre genomspel går inte att spela upp.`);
   if (s.v > SAVE_VERSION) fail(`Sparfilen kommer från en nyare version av spelet (version ${s.v}). Ladda om sidan och försök igen.`);
   if (s.content !== undefined && !(CONTENTS as readonly string[]).includes(s.content)) fail(`Sparfilen hör till innehållet ”${s.content}”, som den här versionen av spelet inte känner till. Den läser ${CONTENTS.join(", ")}. Ladda om sidan och försök igen.`);
+  if (s.life !== undefined && !(s.life in LIFE)) fail("Sparfilen har en okänd vardag för grundaren.");
   s.commands.forEach((c, i) => {
     if (!c || typeof c !== "object" || !(c.t in COMMAND_FIELDS)) fail(`Kommando ${i + 1} i sparfilen är okänt.`);
     for (const f of COMMAND_FIELDS[c.t as Command["t"]]) if (!(f in c)) fail(`Kommando ${i + 1} (${c.t}) saknar fältet ${f}.`);
@@ -334,7 +346,7 @@ export function replay(save: SaveFile): Game {
   if (!["livsmedel", "medtech", "digital"].includes(save.track)) fail("Okänt spår i sparfilen");
   if (save.profile !== "forskare" && save.profile !== "bransch") fail("Okänd profil i sparfilen");
   if (!Number.isSafeInteger(save.seed)) fail("Ogiltigt frö i sparfilen");
-  let g = newGame(save.track, save.profile, save.seed, 1, save.content ?? CONTENTS[0]);
+  let g = newGame(save.track, save.profile, save.seed, 1, save.content ?? CONTENTS[0], save.life ?? "heltid");
   save.commands.forEach((c, i) => {
     try {
       g = step(g, c);
@@ -351,7 +363,7 @@ export function replay(save: SaveFile): Game {
  */
 export function replayPartial(save: SaveFile): { game: Game; failedAt: number | null; error: string | null; where: string } {
   validateSave(save);
-  let g = newGame(save.track, save.profile, save.seed, 1, save.content ?? CONTENTS[0]);
+  let g = newGame(save.track, save.profile, save.seed, 1, save.content ?? CONTENTS[0], save.life ?? "heltid");
   for (let i = 0; i < save.commands.length; i++) {
     try {
       g = step(g, save.commands[i]);
@@ -363,7 +375,7 @@ export function replayPartial(save: SaveFile): { game: Game; failedAt: number | 
 }
 
 export function toSave(g: Game): SaveFile {
-  return { v: SAVE_VERSION, content: g.content, track: g.track, profile: g.profile, seed: g.seed, commands: g.commands };
+  return { v: SAVE_VERSION, content: g.content, track: g.track, profile: g.profile, seed: g.seed, ...(g.life !== "heltid" ? { life: g.life } : {}), commands: g.commands };
 }
 
 /** Spola tillbaka till ett tidigare läge: behåll de första `n` kommandona. */

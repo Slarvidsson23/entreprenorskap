@@ -18,11 +18,11 @@ En fristående scen på cirka 15 minuter, byggd på Liv Noréns finansieringsmö
 |---|---|---|
 | Grundaren | ja | Privat buffert, största tidsberoende eller det grundaren inte kan släppa (dolt, beror på fröet). |
 | Liv Norén, syndikatet | ja | Mandat upp till 1,5 Mkr och det syndikatet måste ha (dolt, beror på fröet). |
-| Aktiv affärsängel (Ester) | följer mötet | 200 000 kr på samma villkor, två timmar för protokollet, en introduktion att erbjuda. Skriver en investeringstes. |
-| Mindre medinvesterare | följer mötet | 50 000 spelkronor för insats och följdinsats. Bestämmer hur mycket som sparas. |
-| Innovationsstöd (Noor) | följer mötet | Verifieringsmedel upp till 50 000 kr. Formulerar testet med hypotes, kriterium, ansvarig och tidsgräns. |
-| Styrelseledamot (Hedvig) | följer mötet | Beslutsram 100 000 kr, styrelsemöte dag 30. Skriver beslutet med mandat, gräns, rapportdatum och omprövning. |
-| Erfaren företagsledare | följer mötet | Teamets arbetsbelastning. Bedömer om leveransen håller 90 dagar. |
+| Aktiv affärsängel (Ester) | eget beslut | 200 000 kr: investera nu och introducera grundaren för en klinikchef, reservera pengarna tills utvärderingen håller, eller avstå med ett villkor för att komma tillbaka. |
+| Mindre medinvesterare | eget beslut | 50 000 spelkronor: allt nu, hälften nu och hälften sparat till nästa runda, eller avstå. Ser sin exponering och vad som händer vid en runda till lägre värdering. |
+| Innovationsstöd (Noor) | eget beslut | Finansiera utvärderingen med 40 000 kr mot redovisning, hänvisa till Almi, eller avvakta med villkor om ett mätbart kriterium. Ett negativt resultat räknas som ett lyckat stödutfall. |
+| Styrelseledamot (Hedvig) | eget beslut | Skriver beslutet: vd:s beloppsgräns, rapportdag och villkor för omprövning. Ett beslut utan villkor ger två rimliga tolkningar när utvärderingen inte håller. |
+| Erfaren företagsledare | eget beslut | Mandat till Amal, extern projektledare för 30 000 kr i månaden, eller att grundaren behåller besluten. |
 
 ## Dolda gränser
 

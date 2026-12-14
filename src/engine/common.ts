@@ -2,7 +2,7 @@
 import { formatKr, kr } from "./core";
 import { dayLabel, type Opening } from "./sim";
 import type { TrackDef } from "./track";
-import type { ActionId, Board, CrisisChoice, Home, PreBoard, ProfileId, World, Knowledge } from "./types";
+import type { LifeId, ActionId, Board, CrisisChoice, Home, PreBoard, ProfileId, World, Knowledge } from "./types";
 
 const lc = (x: string) => x.charAt(0).toLowerCase() + x.slice(1);
 const f = (n: number) => formatKr(kr(n));
@@ -25,6 +25,30 @@ export const PROFILES: Record<ProfileId, { name: string; line: string; detail: s
     name: "Branscherfaren grundare",
     line: "Du arbetade femton år i branschen innan du startade. Folk svarar när du ringer.",
     detail: "Kontakt: en tidigare kollega som känner motparten.",
+  },
+};
+
+/** Grundarens vardag: tid och försörjning. Väljs vid start och påverkar hushållets buffert och tiden före 16. */
+export const LIFE: Record<LifeId, { name: string; line: string; privateCash: number; blocks: number; mustArrange: boolean }> = {
+  heltid: {
+    name: "Heltid i bolaget",
+    line: "Du lever på sparpengar. Bufferten på sparkontot är 40 000 kr, och ingen annan lön kommer in.",
+    privateCash: 40000, blocks: 3, mustArrange: false,
+  },
+  deltid: {
+    name: "Deltidsjobb vid sidan av",
+    line: "Du arbetar halvtid som handläggare. Lönen täcker hyran, och bufferten är 60 000 kr. På torsdagar går du från jobbet 14.30, så du har en halvtimme mindre före klockan 16.",
+    privateCash: 60000, blocks: 2, mustArrange: false,
+  },
+  studier: {
+    name: "Studier eller doktorandtjänst",
+    line: "Du läser sista terminen med studiemedel. Tiden är din, men bufferten är 15 000 kr.",
+    privateCash: 15000, blocks: 3, mustArrange: false,
+  },
+  omsorg: {
+    name: "Omsorg om barn",
+    line: "Du har barnen den här veckan och Alex arbetar till 18. Bufferten är 25 000 kr. Hämtningen 17.00 går inte att flytta utan att du frågar någon.",
+    privateCash: 25000, blocks: 3, mustArrange: true,
   },
 };
 

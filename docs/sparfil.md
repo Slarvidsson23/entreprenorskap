@@ -11,6 +11,7 @@ En sparfil är en JSON-fil med spelarens val. Tillståndet räknas alltid fram p
 | `track` | `livsmedel` · `medtech` · `digital` | Bolaget. |
 | `profile` | `forskare` · `bransch` | Grundarprofilen. |
 | `seed` | heltal | Omvärldens frö. |
+| `life` | `heltid` · `deltid` · `studier` · `omsorg` | Grundarens vardag. Saknas i äldre filer och betyder då `heltid`; filer med heltid skriver inte fältet. |
 | `commands` | lista | Spelarens val i ordning. Se kommandotyperna nedan. |
 | `name`, `id`, `app` | text | Bara i exporterade filer: genomspelets namn, id och spelets version. Läses men krävs inte. |
 
