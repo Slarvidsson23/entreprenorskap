@@ -233,3 +233,30 @@ describe("simuleringen över alla kombinationer", () => {
     expect(raised.binds.some((b) => b.text.includes("75 procent"))).toBe(true);
   });
 });
+
+describe("sex veckor framåt", () => {
+  it("prognosen summerar rätt och räknar med lån, fordringar och fasta kostnader", async () => {
+    const { outlook, monthlyFixed } = await import("../src/engine/sim");
+    for (const t of tracks)
+      for (const seed of [1, 2, 3, 4, 5]) {
+        const o = simulate(t, "forskare", { preBoard: "prognos", board: "tidig", actions: ["motpart"], offer: "A", mandate: "grans", home: "ringt", deal: "a" }, seed);
+        const ol = outlook(t, o);
+        expect(ol.end).toBe(ol.start + ol.lines.reduce((a, l) => a + l.amount, 0));
+        // bryggmandatet ska betalas tillbaka inom prognosen
+        expect(ol.lines.some((l) => l.kind === "lan" && l.amount === -kr(TRACKS[t].econ.bridge))).toBe(true);
+        // två fasta kostnader per månad, och inga sålda fakturor räknas
+        expect(ol.lines.filter((l) => l.kind === "fast").length).toBe(2);
+        for (const r of o.receivables.filter((x) => x.sold)) expect(ol.lines.some((l) => l.label === r.label)).toBe(false);
+        for (const l of ol.lines) expect([2, 3]).not.toContain(l.day % 7);
+        expect(monthlyFixed(t, o.flags).every((f) => Number.isInteger(f.amount))).toBe(true);
+      }
+  });
+
+  it("Teos beslut ändrar lönekostnaden efter dag 14", async () => {
+    const { monthlyFixed } = await import("../src/engine/sim");
+    const salary = (flags: string[]) => monthlyFixed("digital", flags)[0].amount;
+    expect(salary([])).toBe(kr(67024.2));
+    expect(salary(["teo-slutar"])).toBeLessThan(salary([]));
+    expect(salary(["teo-75"])).toBeGreaterThan(salary([]));
+  });
+});

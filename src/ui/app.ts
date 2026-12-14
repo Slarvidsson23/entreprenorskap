@@ -5,10 +5,10 @@ import {
   BLOCKS_OPENING, actionLabel, actionCost, actionResult, PREDICTION_INTRO, HOME, MEDAL_TEXT, CAUSE_TEXT,
   CRISIS_OPENING, CRISIS_TEXT, WARNING_CHOICES, PREDICTION2_INTRO, baseGap,
 } from "../engine/common";
-import { telemetryEnabled, sendPlaythrough, clientId, APP_VERSION } from "../data/telemetry";
+import { telemetryEnabled, sendPlaythrough, clientId, cohort, APP_VERSION, SURVEY_QUESTIONS, BACKGROUNDS, type Survey } from "../data/telemetry";
 import {
   knowledgeFrom, availableActions, scorePrediction, scorePrediction2, dayLabel, dayName, makeWorld, knownEvents, hedvigAway,
-  BLOCKS, HORIZON, DEAL_DAY, GRANT, isWeekend,
+  BLOCKS, HORIZON, DEAL_DAY, GRANT, isWeekend, outlook,
 } from "../engine/sim";
 import {
   newGame, step, replay, toSave, outcomeOf, rewind, rewindPoints, pendingRequest, STOPS, SAVE_VERSION, type Command, type Game, type SaveFile,
@@ -99,7 +99,8 @@ function choiceBtn(attr: string, value: string, label: string, cost: string, dis
 // ---------------- Rendering ----------------
 
 function render() {
-  $("#clock").textContent = clockText();
+  const code = cohort();
+  $("#clock").textContent = clockText() + (code ? ` · speltest ${code}` : "");
   const phase = game ? game.phase : "start";
   document.body.dataset.stage = phase;
   $("#story").innerHTML = (notice ? `<p class="notice" role="alert">${esc(notice)}</p>` : "") + VIEWS[phase]();
@@ -433,6 +434,7 @@ function endView(): string {
       ${o.receivables.some((r) => r.sold) ? `<p class="small">Sålda fakturor: ${o.receivables.filter((r) => r.sold).map((r) => `${esc(r.label)}, ${formatKr(r.amount)} såld dag ${r.sold!.day} för ${formatKr(r.sold!.net)}`).join("; ")}.</p>` : ""}
       ${o.debts.length ? `<p class="small">Lån: ${o.debts.map((d) => `${esc(d.label)} ${formatKr(d.amount)}, återbetalas dag ${d.due}`).join("; ")}.</p>` : ""}</details>
     </section>
+    ${outlookView(o)}
     <section><h3>Relationer</h3><div class="rels">${(Object.keys(o.relations) as PersonKey[]).map((key) => {
       const r = o.relations[key];
       return `<div class="rel"><p><b>${esc(personName(key, t))}</b> ${esc(LEVEL(r.end))}${r.end !== r.start ? ` <span class="delta ${r.end < r.start ? "down" : ""}">${r.end > r.start ? "↑" : "↓"} ${Math.abs(r.end - r.start)}</span>` : ""}</p>
@@ -453,8 +455,11 @@ function endView(): string {
     </section>` : ""}
     <section class="reflect"><h3>Att fundera på</h3><p>${esc(reflection(o))}</p></section>
     ${telemetryEnabled() ? `<section class="share"><h3>Hjälp oss att förbättra spelet</h3>
-      <p class="small">Om du vill kan du skicka det här genomspelet anonymt: bolag, profil, dina val, dina förutsägelser och utfallet. Inget namn, ingen mejladress. Kommentaren är frivillig. Skriv inget i den som avslöjar vem du är.</p>
-      <label for="comment" class="small">Kommentar (valfri, högst 1 000 tecken)</label>
+      <p class="small">Om du vill kan du skicka det här genomspelet anonymt: bolag, profil, dina val, dina förutsägelser, utfallet och dina svar nedan. Inget namn, ingen mejladress. Alla frågor är frivilliga. Skriv inget i kommentaren som avslöjar vem du är.${cohort() ? ` Genomspelet märks med testkoden ${esc(cohort()!)}.` : ""}</p>
+      <form id="survey">${SURVEY_QUESTIONS.map((q) => `<fieldset class="q scale"><legend>${esc(q.text)}</legend><div class="conf">
+        <span class="small">${esc(q.low)}</span>${[1, 2, 3, 4, 5].map((v) => `<label class="pill"><input type="radio" name="${q.key}" value="${v}"> <span>${v}</span></label>`).join("")}<span class="small">${esc(q.high)}</span></div></fieldset>`).join("")}
+        <fieldset class="q"><legend>Vilket stämmer bäst på dig?</legend>${BACKGROUNDS.map(([v, l]) => `<label class="opt"><input type="radio" name="bakgrund" value="${v}"> <span>${esc(l)}</span></label>`).join("")}</fieldset></form>
+      <label for="comment" class="small">Vad var mest otydligt eller minst trovärdigt? (valfritt, högst 1 000 tecken)</label>
       <textarea id="comment" maxlength="1000" rows="3"></textarea>
       <div class="row"><button data-act="share">Skicka anonymt</button><span id="share-status" class="small" role="status"></span></div></section>` : ""}
     <h3>Spela om</h3>
@@ -465,6 +470,24 @@ function endView(): string {
     </div>
     <details class="debug"><summary>Felsökningsvy för speltestare</summary>
       <pre>${esc(JSON.stringify({ spår: g.track, profil: g.profile, frö: g.seed, omvärld: o.world, vecka1: o.week1, kassaserie: o.series.map((x) => x.balance / 100) }, null, 2))}</pre></details>`;
+}
+
+const KIND: Record<string, string> = { avtalat: "avtalat", fordran: "fordran", lan: "lån", fast: "fast kostnad" };
+
+function outlookView(o: Outcome): string {
+  const g = game!;
+  const ol = outlook(g.track, o);
+  const short = ol.lowest.balance < 0;
+  const verdict = short
+    ? `Om inget nytt händer räcker kassan inte. Den är som lägst ${formatKr(ol.lowest.balance)} ${dayLabel(ol.lowest.day)}. Finansiering som Almis mikrolån eller Vinnovas Innovativa Startups tar flera veckor från ansökan till pengar, så ansökan behöver gå i väg nu.`
+    : `Om inget nytt händer räcker kassan fram till ${dayLabel(ol.day)}. Lägst ${formatKr(ol.lowest.balance)} ${dayLabel(ol.lowest.day)}.`;
+  return `<section class="outlook"><h3>Sex veckor framåt: fram till ${esc(dayLabel(ol.day))}</h3>
+    <p>${esc(verdict)}</p>
+    <div class="scroll"><table><thead><tr><th>Dag</th><th>Post</th><th>Slag</th><th class="num">Belopp</th></tr></thead><tbody>
+    <tr><td>${HORIZON}</td><td>Kassa i dag</td><td></td><td class="num">${formatKr(ol.start)}</td></tr>
+    ${ol.lines.map((l) => `<tr><td>${l.day}</td><td>${esc(l.label)}</td><td>${KIND[l.kind]}</td><td class="num">${formatKr(l.amount, { sign: true })}</td></tr>`).join("")}
+    <tr class="sum"><td>${ol.day}</td><td>Kassa om inget annat händer</td><td></td><td class="num">${formatKr(ol.end)}</td></tr></tbody></table></div>
+    <p class="small">Prognosen räknar med att fordringar betalas i tid och att förfallen från dag 4 och dag 7 kommer igen efter fyra veckor. Nya affärer räknas inte.</p></section>`;
 }
 
 function knownList(o: Outcome): string[] {
@@ -656,6 +679,20 @@ document.addEventListener("submit", (ev) => {
   }
 });
 
+function readSurvey(): Survey | null {
+  const f = document.getElementById("survey") as HTMLFormElement | null;
+  if (!f) return null;
+  const fd = new FormData(f);
+  const out: Survey = {};
+  for (const q of SURVEY_QUESTIONS) {
+    const v = Number(fd.get(q.key));
+    if (v >= 1 && v <= 5) out[q.key] = v;
+  }
+  const b = fd.get("bakgrund") as Survey["bakgrund"] | null;
+  if (b && BACKGROUNDS.some(([k]) => k === b)) out.bakgrund = b;
+  return Object.keys(out).length ? out : null;
+}
+
 function share(btn: HTMLButtonElement) {
   const g = game!;
   const o = outcomeOf(g)!;
@@ -674,6 +711,8 @@ function share(btn: HTMLButtonElement) {
       hits1: g.prediction ? scorePrediction(g.prediction, o).hits : null, hits2: g.prediction2 ? scorePrediction2(g.track, g.prediction2, o).hits : null,
     },
     comment: comment || null,
+    survey: readSurvey(),
+    cohort: cohort(),
   }).then((ok) => {
     st.textContent = ok ? "Tack. Genomspelet är skickat." : "Det gick inte att skicka just nu.";
     btn.disabled = ok;

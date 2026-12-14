@@ -775,6 +775,7 @@ const digital: TrackDef = {
           c.say(6, "Du ringde Teo samma förmiddag och erbjöd 75 procent och 4 000 kr mer i månaden. Han tackade nej till Siktlinje.", "choice:request");
           c.add({ id: "D-R-11-lon", day: 11, amount: kr(-D.teoRaise), label: "Löneökning för Teo, december, med arbetsgivaravgift", status: "avtalat", cause: "choice:request" });
           c.rel("specialist", 2, "Du agerade innan han behövde välja.", "choice:request");
+          c.flag("teo-75");
           c.bind("Teo på 75 procent från januari");
         } else if (reply === "prata") {
           const trust = c.relNow("specialist");

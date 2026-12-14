@@ -149,6 +149,7 @@ export interface Outcome {
   crises: CrisisRecord[];
   debts: { label: string; amount: Ore; due: number; day: number }[];
   requests: RequestRecord[];
+  flags: string[];
   needsWarning: boolean;
   week1: WeekSummary;
   dealAccepted: boolean | null; // godtogs motbudet (b)? null om inget motbud
@@ -180,4 +181,13 @@ export interface RequestRecord {
   text: string[];
   options: { id: string; label: string; detail: string }[];
   reply: string | null;
+}
+
+/** Prognos efter spelets två veckor: vad som händer med lån, fordringar och fasta kostnader fram till `day`. */
+export interface Outlook {
+  day: number;
+  start: Ore; // kassa dag 14
+  lines: { label: string; amount: Ore; day: number; kind: "avtalat" | "fordran" | "lan" | "fast" }[];
+  end: Ore;
+  lowest: { day: number; balance: Ore };
 }
