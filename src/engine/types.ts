@@ -10,13 +10,14 @@ export type Mandate = "inget" | "grans" | "fritt";
 export type Home = "ringt" | "sms" | "inget";
 export type PersonKey = "hedvig" | "alex" | "motpart" | "specialist";
 export type CounterpartMove = "hela" | "mindre" | "vantar" | "annan";
-export type MondayChoice = "flytta" | "hedvig" | "privat";
+/** Sätt att lösa en dag då kassan inte räcker. */
+export type CrisisChoice = "anstand" | "hedvig" | "privat" | "faktura" | "paminnelse";
 export type WarningChoice = "ring" | "vanta";
 export type DealChoice = "a" | "b" | "c";
 
 export interface Prediction2 {
   counter: "ja" | "nej"; // tror du att motbudet godtas?
-  cash14: "under" | "lag" | "hog"; // kassan dag 14: under noll, 0–10 000 kr, över 10 000 kr
+  cash14: "lag" | "mellan" | "hog"; // kassan dag 14: under 25 000 kr, 25 000–100 000 kr, över 100 000 kr
   confidence: number;
 }
 
@@ -35,7 +36,8 @@ export interface Choices {
   mandate: Mandate;
   home: Home;
   prediction?: Prediction;
-  monday?: MondayChoice; // utelämnat: förfallet flyttas automatiskt (steg 1)
+  crises?: Record<number, CrisisChoice>; // per dag; utelämnat: första tillgängliga alternativ (anstånd, annars påminnelse)
+  replies?: Record<string, string>; // svar på förfrågningar; utelämnat: inget svar
   warning?: WarningChoice; // utelämnat: vänta (steg 1)
   deal?: DealChoice; // utelämnat: inget möte i vecka 2
 }
@@ -47,6 +49,8 @@ export interface WeekSummary {
   extOk: boolean;
   move: CounterpartMove;
   offer: Offer;
+  specialistTrust: number;
+  flags: string[]; // t.ex. "delat-parti", "delade-data", "teo-slutar"
 }
 
 /** Det som är sant i omvärlden. Bestäms helt av spår och startfrö. */
@@ -77,7 +81,8 @@ export type Cause =
   | "mandate"
   | "home"
   | "world"
-  | "choice:monday"
+  | "choice:crisis"
+  | "choice:request"
   | "choice:warning"
   | "choice:deal"
   | `action:${ActionId}`;
@@ -113,6 +118,8 @@ export interface Receivable {
   amount: Ore;
   due: number;
   known: number;
+  grant?: boolean; // beviljat bidrag, inte en kundfaktura: går inte att sälja
+  sold?: { day: number; net: Ore; fee: Ore }; // såld till ett finansbolag
 }
 
 export interface Outcome {
@@ -137,9 +144,40 @@ export interface Outcome {
   binds: { text: string; day: number }[];
   proofs: { text: string; day: number }[];
   captable: Record<string, number>;
-  privateCash: Ore;
-  mondayGap: Ore | null; // vad som saknades på måndagen innan spelaren valde
+  privateCash: Ore; // kvar av hushållets buffert
+  privateStart: Ore;
+  crises: CrisisRecord[];
+  debts: { label: string; amount: Ore; due: number; day: number }[];
+  requests: RequestRecord[];
   needsWarning: boolean;
   week1: WeekSummary;
   dealAccepted: boolean | null; // godtogs motbudet (b)? null om inget motbud
+}
+
+export interface CrisisOption {
+  id: CrisisChoice;
+  available: boolean;
+  amount: Ore; // pengar in, eller belopp som skjuts upp
+  cost: Ore; // avgift, ränta eller rabatt
+  why?: string;
+  detail: string;
+}
+
+export interface CrisisRecord {
+  day: number;
+  gap: Ore;
+  balanceBefore: Ore; // saldo vid föregående dags slut
+  outflows: { label: string; amount: Ore }[];
+  options: CrisisOption[];
+  choice: CrisisChoice;
+}
+
+export interface RequestRecord {
+  id: string;
+  day: number;
+  from: string;
+  role: string;
+  text: string[];
+  options: { id: string; label: string; detail: string }[];
+  reply: string | null;
 }

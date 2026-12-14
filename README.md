@@ -2,7 +2,7 @@
 
 Ett webbaserat textdrama om att bygga ett företag. Spelaren fattar beslut i scener, förutser följderna och jämför sedan med vad som faktiskt hände i kassan, i relationerna och i löftena till andra. Målgrupp: vuxna som funderar på att starta, eller just har startat, ett företag, till exempel forskare med ett resultat som kan kommersialiseras.
 
-**Status:** steg 2. Två spelveckor i tre branscher (digitalt beslutsstöd, livsmedel och medicinteknik): torsdagens beslut före klockan 16, veckan dag för dag med beslut när något går fel, och fredagens möte i vecka 4. Spelet sparas automatiskt och kan exporteras som sparfil.
+**Status:** steg 3. Två spelveckor i tre branscher (digitalt beslutsstöd, livsmedel och medicinteknik): torsdagens beslut före klockan 16, veckan dag för dag med kassakriser och förfrågningar från andra människor, och fredagens möte i vecka 4. Beloppen bygger på svenska exempel från 2026 (se `docs/ekonomiskt-underlag.md`). Spelet sparas automatiskt och kan exporteras som sparfil.
 
 ## Kom igång
 

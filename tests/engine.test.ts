@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { dilute, firstUnpaid, kr, PPM, preferenceSplit, projectBalance, sumPpm, formatKr, type CashEvent } from "../src/engine/core";
-import { simulate, makeWorld, availableActions, scorePrediction, START_CASH, HORIZON } from "../src/engine/sim";
+import { simulate, makeWorld, availableActions, scorePrediction, startCash, crisisOptions, HORIZON, LATE_FEE, REMINDER_FEE, OWNER_LOAN_MAX, PRIVATE_CASH } from "../src/engine/sim";
 import { TRACKS } from "../src/engine/content";
 import type { Choices, ProfileId, TrackId, Board, Offer, Mandate, Home, PreBoard, ActionId } from "../src/engine/types";
 
@@ -120,7 +120,7 @@ describe("simuleringen över alla kombinationer", () => {
                       const again = simulate(t, pr, ch, seed);
                       expect(JSON.stringify(again)).toBe(JSON.stringify(a));
                       // saldot = start + summan av alla poster inom horisonten
-                      const sum = a.events.filter((e) => e.day <= HORIZON).reduce((s, e) => s + e.amount, START_CASH);
+                      const sum = a.events.filter((e) => e.day <= HORIZON && e.voided === undefined).reduce((s, e) => s + e.amount, startCash(t));
                       expect(a.series[HORIZON].balance).toBe(sum);
                       // varje post är hela ören och har unikt id
                       expect(new Set(a.events.map((e) => e.id)).size).toBe(a.events.length);
@@ -130,13 +130,16 @@ describe("simuleringen över alla kombinationer", () => {
                       // det finns alltid följder att läsa och ett löfte till Alex
                       expect(a.consequences.length).toBeGreaterThan(1);
                       expect(a.promises.some((p) => p.to === "Alex")).toBe(true);
-                      // måndagens förfall flyttas bara när kassan inte räcker
-                      if (a.postponed) expect(a.events.some((e) => e.id === "base-12-mandag")).toBe(true);
+                      // ett förfall skjuts bara upp i en kassakris, och den uppskjutna posten ersätter den gamla
+                      if (a.postponed) expect(a.events.some((e) => e.id.includes("-flytt"))).toBe(true);
+                      for (const e of a.events.filter((x) => x.voided !== undefined)) expect(a.events.some((x) => x.id.startsWith(`${e.id}-flytt`))).toBe(true);
+                      // kassan är aldrig negativ efter att krisen hanterats
+                      for (const x of a.series) expect(x.balance).toBeGreaterThanOrEqual(0);
                       // inga affärshändelser på helger (söndagsscenen hemma är avsiktlig)
                       for (const c of a.consequences) if (c.cause !== "home") expect([2, 3]).not.toContain(c.day % 7);
                       for (const e of a.events) expect([2, 3]).not.toContain(e.day % 7);
                       // en sen betalning beskrivs med rätt betalare
-                      for (const c of a.consequences) if (c.cause === "world" && c.text.includes("dag 15")) expect(c.text).toContain(TRACKS[t].base.payer);
+                      for (const c of a.consequences) if (c.cause === "world" && c.text.includes("dag 15")) expect(c.text).toContain(TRACKS[t].econ.inflow.payer);
                       runs++;
                     }
     expect(runs).toBeGreaterThan(10000);
@@ -154,7 +157,7 @@ describe("simuleringen över alla kombinationer", () => {
     for (const t of tracks) {
       const o = simulate(t, "bransch", { preBoard: "prognos", board: "tidig", actions: [], offer: "C", mandate: "grans", home: "inget" }, 5);
       expect(o.postponed).toBe(false);
-      expect(o.series[4].balance).toBeGreaterThanOrEqual(0);
+      expect(o.crises.find((c) => c.day === 4)).toBeUndefined();
     }
   });
 
@@ -177,5 +180,56 @@ describe("simuleringen över alla kombinationer", () => {
     const s = scorePrediction({ cash: "aldrig", counterpart: "mindre", assumption: "inget", confidence: 70 }, o);
     expect(s.counterpart.hit).toBe(true);
     expect(s.hits).toBeGreaterThanOrEqual(1);
+  });
+
+  it("kassakrisens alternativ följer reglerna för avgifter, ränta och lån", () => {
+    const out = (id: string, amount: number) => ({ id, day: 4, amount: kr(-amount), label: id, status: "avtalat" as const });
+    const opts = crisisOptions({ track: "livsmedel", day: 4, gap: kr(23000), outflows: [out("base-4-mandag", 58000)], receivables: [], privateCash: PRIVATE_CASH });
+    const by = (id: string) => opts.find((o) => o.id === id)!;
+    // 450 kr i förseningsersättning plus 10 procent i årsränta i sju dagar på 58 000 kr = 112 kr, avrundat uppåt
+    expect(by("anstand").cost).toBe(LATE_FEE + kr(112));
+    expect(by("paminnelse").cost).toBe(LATE_FEE + REMINDER_FEE + kr(112));
+    expect(by("hedvig").amount).toBe(kr(30000));
+    expect(by("privat").amount).toBe(kr(25000));
+    expect(by("faktura").available).toBe(false);
+    // ett förfall som redan skjutits upp kan inte skjutas upp igen, och Hedvig nås inte dag 11
+    const again = crisisOptions({ track: "livsmedel", day: 11, gap: kr(80000), outflows: [{ ...out("base-4-mandag-flytt4", 58000), day: 11 }], receivables: [{ label: "Grossisten", amount: kr(96000), due: 39, known: 8 }], privateCash: kr(15000) });
+    const by2 = (id: string) => again.find((o) => o.id === id)!;
+    expect(by2("anstand").available).toBe(false);
+    expect(by2("hedvig").available).toBe(false);
+    expect(by2("privat").available).toBe(false);
+    expect(by2("faktura").available).toBe(true);
+    expect(by2("faktura").cost).toBe(kr(2880));
+    expect(by2("faktura").amount).toBe(kr(93120));
+    expect(by2("paminnelse").available).toBe(true);
+    expect(OWNER_LOAN_MAX).toBe(kr(60000));
+  });
+
+  it("en såld faktura blir kassa en gång och försvinner ur fordringarna", () => {
+    let checked = 0;
+    for (const t of tracks)
+      for (let seed = 1; seed <= 200 && checked < 6; seed++) {
+        const base: Choices = { preBoard: "prognos", board: "optimistisk", actions: ["motpart"], offer: "A", mandate: "grans", home: "ringt", deal: "c" };
+        const first = simulate(t, "bransch", base, seed);
+        const c = first.crises.find((x) => x.options.find((o) => o.id === "faktura")!.available);
+        if (!c) continue;
+        const o = simulate(t, "bransch", { ...base, crises: { ...Object.fromEntries(first.crises.filter((x) => x.day < c.day).map((x) => [x.day, x.choice])), [c.day]: "faktura" } }, seed);
+        const sold = o.receivables.filter((r) => r.sold);
+        expect(sold.length).toBe(1);
+        expect(o.events.filter((e) => e.label.startsWith("Såld faktura")).length).toBe(1);
+        expect(o.events.find((e) => e.label.startsWith("Såld faktura"))!.amount).toBe(sold[0].sold!.net);
+        checked++;
+      }
+    expect(checked).toBeGreaterThan(0);
+  });
+
+  it("Teo slutar om ingen pratar med honom i tid, och då godtas inget motbud", () => {
+    const base: Choices = { preBoard: "prognos", board: "tidig", actions: [], offer: "B", mandate: "inget", home: "inget", deal: "b" };
+    const ignored = simulate("digital", "forskare", base, 4);
+    const raised = simulate("digital", "forskare", { ...base, replies: { siktlinje: "hoj" } }, 4);
+    expect(ignored.week1.flags).toContain("teo-slutar");
+    expect(ignored.dealAccepted).toBe(false);
+    expect(raised.week1.flags).not.toContain("teo-slutar");
+    expect(raised.binds.some((b) => b.text.includes("75 procent"))).toBe(true);
   });
 });

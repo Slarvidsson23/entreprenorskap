@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { rng, projectBalance } from "../src/engine/core";
 import { TRACKS } from "../src/engine/content";
-import { newGame, step, replay, toSave, outcomeOf, rewind, rewindPoints, STOPS, type Command, type Game } from "../src/engine/campaign";
-import { availableActions, knownEvents, mondayAmounts, START_CASH, HORIZON, isWeekend, scorePrediction2 } from "../src/engine/sim";
+import { newGame, step, replay, toSave, outcomeOf, rewind, rewindPoints, pendingRequest, STOPS, type Command, type Game } from "../src/engine/campaign";
+import { availableActions, knownEvents, HORIZON, isWeekend, scorePrediction2 } from "../src/engine/sim";
 import type { ProfileId, TrackId, Outcome } from "../src/engine/types";
 
 const tracks: TrackId[] = ["livsmedel", "medtech", "digital"];
@@ -27,19 +27,24 @@ function playRandom(track: TrackId, profile: ProfileId, seed: number, policySeed
   let guard = 0;
   while (g.phase !== "end" && guard++ < 50) {
     if (g.phase === "day") go({ t: "next" });
-    else if (g.phase === "monday") {
-      const gap = outcomeOf(g)!.mondayGap!;
-      const am = mondayAmounts(gap);
-      const opts = (["flytta", "hedvig", "privat"] as const).filter((x) => (x === "flytta" ? am.flytta : x === "privat" ? am.privat !== null : true));
-      go({ t: "monday", v: pick(opts) });
-    } else if (g.phase === "warning") go({ t: "warning", v: pick(["ring", "vanta"] as const) });
-    else if (g.phase === "predict2") go({ t: "predict2", v: { counter: pick(["ja", "nej"] as const), cash14: pick(["under", "lag", "hog"] as const), confidence: 60 } });
+    else if (g.phase === "crisis") go(pick(crisisAlternatives(g)));
+    else if (g.phase === "request") go(pick(replyAlternatives(g))); else if (g.phase === "warning") go({ t: "warning", v: pick(["ring", "vanta"] as const) });
+    else if (g.phase === "predict2") go({ t: "predict2", v: { counter: pick(["ja", "nej"] as const), cash14: pick(["lag", "mellan", "hog"] as const), confidence: 60 } });
     else if (g.phase === "deal") {
       const opts = TRACKS[track].deal.options(outcomeOf(g)!.week1).filter((o) => o.available).map((o) => o.id);
       go({ t: "deal", v: pick(opts) });
     }
   }
   return g;
+}
+
+function crisisAlternatives(g: Game): Command[] {
+  const c = outcomeOf(g)!.crises.find((x) => x.day === g.day)!;
+  return c.options.filter((o) => o.available).map((o) => ({ t: "crisis", day: g.day, v: o.id }) as Command);
+}
+function replyAlternatives(g: Game): Command[] {
+  const r = pendingRequest(g)!;
+  return [...r.options.map((o) => o.id), "ignorera"].map((v) => ({ t: "reply", id: r.id, v }) as Command);
 }
 
 const visible = (o: Outcome, day: number) => o.consequences.filter((c) => c.day <= day).map((c) => c.text);
@@ -74,7 +79,8 @@ describe("kampanjen över två veckor", () => {
           // Alla alternativ i den här punkten ger samma historia fram till dagen före.
           const histories = new Set<string>();
           const alternatives: Command[] =
-            at.phase === "monday" ? [{ t: "monday", v: "hedvig" }, ...(mondayAmounts(outcomeOf(at)!.mondayGap!).flytta ? [{ t: "monday", v: "flytta" } as Command] : [])]
+            at.phase === "crisis" ? crisisAlternatives(at)
+            : at.phase === "request" ? replyAlternatives(at)
             : at.phase === "warning" ? [{ t: "warning", v: "ring" }, { t: "warning", v: "vanta" }]
             : at.phase === "deal" ? TRACKS[t].deal.options(outcomeOf(at)!.week1).filter((o) => o.available).map((o) => ({ t: "deal", v: o.id }) as Command)
             : [];
@@ -93,7 +99,7 @@ describe("kampanjen över två veckor", () => {
         const g = playRandom(t, "bransch", seed, seed + 1000);
         const o = outcomeOf(g)!;
         for (const day of STOPS) {
-          const seen = projectBalance(START_CASH, knownEvents(o, day), HORIZON);
+          const seen = projectBalance(o.start, knownEvents(o, day), HORIZON);
           const real = o.series;
           for (let d = 0; d <= day; d++) expect(seen[d].balance).toBe(real[d].balance);
           // Inget i det kända avslöjar en försening innan den har inträffat.
@@ -118,19 +124,39 @@ describe("kampanjen över två veckor", () => {
       }
   });
 
-  it("måndagens beslut dyker upp bara när kassan inte räcker, och löser glappet", () => {
+  it("kassakrisen dyker upp varje dag kassan inte räcker, och löser just den dagen", () => {
     let seen = 0;
+    let later = 0;
     for (const t of tracks)
       for (let seed = 1; seed <= 60; seed++) {
         const g = playRandom(t, "forskare", seed, seed + 77);
         const o = outcomeOf(g)!;
-        expect(g.monday !== null).toBe(o.mondayGap !== null);
-        if (g.monday) {
+        expect(Object.keys(g.crises).map(Number).sort((a, b) => a - b)).toEqual(o.crises.map((c) => c.day));
+        for (const c of o.crises) {
           seen++;
-          expect(o.series[4].balance).toBeGreaterThanOrEqual(0);
+          if (c.day > 4) later++;
+          expect(g.crises[c.day]).toBe(c.choice);
+          expect(c.options.find((x) => x.id === c.choice)!.available).toBe(true);
+        }
+        // Efter spelarens beslut är saldot aldrig negativt vid en dags slut.
+        for (const x of o.series) expect(x.balance).toBeGreaterThanOrEqual(0);
+      }
+    expect(seen).toBeGreaterThan(60);
+    expect(later).toBeGreaterThan(5);
+  });
+
+  it("förfrågningar kräver svar samma dag, och den som inte svarar får ändå en följd", () => {
+    for (const t of tracks)
+      for (let seed = 1; seed <= 30; seed++) {
+        const g = playRandom(t, "bransch", seed, seed + 500);
+        const o = outcomeOf(g)!;
+        expect(o.requests.length).toBeGreaterThanOrEqual(3);
+        for (const r of o.requests) {
+          expect(g.replies[r.id]).toBeDefined();
+          expect(r.reply === null).toBe(g.replies[r.id] === "ignorera");
+          expect(o.consequences.some((c) => c.cause === "choice:request" && c.day >= r.day)).toBe(true);
         }
       }
-    expect(seen).toBeGreaterThan(10);
   });
 
   it("varningen på tisdagen ger en chans som är bättre än att vänta", () => {
@@ -146,7 +172,11 @@ describe("kampanjen över två veckor", () => {
         { t: "decide", offer: "A", mandate: "inget", home: "ringt" },
       ] as Command[]) g = step(g, c);
       while (g.phase === "day" && g.day < 5) g = step(g, { t: "next" });
-      if (g.phase === "monday") g = step(step(g, { t: "monday", v: "hedvig" }), { t: "next" });
+      let guard = 0;
+      while (g.phase !== "warning" && guard++ < 10) {
+        if (g.phase === "crisis") g = step(g, crisisAlternatives(g)[0]);
+        else g = step(g, { t: "next" });
+      }
       expect(g.phase).toBe("warning");
       const ring = outcomeOf(step(g, { t: "warning", v: "ring" }))!;
       const vanta = outcomeOf(step(g, { t: "warning", v: "vanta" }))!;
@@ -162,7 +192,8 @@ describe("kampanjen över två veckor", () => {
     expect(() => step(g, { t: "next" })).toThrow();
     expect(() => step(g, { t: "board", v: "tidig" })).toThrow();
     expect(() => replay({ v: 1, content: "x", track: "medtech", profile: "forskare", seed: 1, commands: [] })).toThrow();
-    expect(() => replay({ v: 2, content: "x", track: "medtech", profile: "forskare", seed: 1, commands: [{ t: "next" }] })).toThrow(/Kommando 1/);
+    expect(() => replay({ v: 2, content: "x", track: "medtech", profile: "forskare", seed: 1, commands: [] })).toThrow(/version/);
+    expect(() => replay({ v: 3, content: "x", track: "medtech", profile: "forskare", seed: 1, commands: [{ t: "next" }] })).toThrow(/Kommando 1/);
   });
 
   it("förutsägelse 2 jämförs mot motpartens faktiska svar", () => {
