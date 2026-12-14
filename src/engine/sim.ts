@@ -124,7 +124,7 @@ export function simulate(track: TrackId, profile: ProfileId, choices: Choices, s
   events.push({ id: "base-7-lopande", day: 7, amount: kr(-3000), label: def.base.runningLabel, status: "avtalat" });
   if (world.paymentLate) {
     events.push({ id: "base-15-inflode", day: 15, amount: kr(18000), label: `${def.base.inflowLabel} (försenad)`, status: "osäkert", cause: "world" });
-    ctx.say(11, `${def.base.inflowLabel} kom inte i dag som planerat. Kunden lovar betalning fredag dag 15.`, "world");
+    ctx.say(11, `${def.base.inflowLabel} kom inte i dag som planerat. ${def.base.payer} lovar att betala fredag dag 15.`, "world");
   } else {
     events.push({ id: "base-11-inflode", day: 11, amount: kr(18000), label: def.base.inflowLabel, status: "planerat" });
   }

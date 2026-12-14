@@ -135,6 +135,8 @@ describe("simuleringen över alla kombinationer", () => {
                       // inga affärshändelser på helger (söndagsscenen hemma är avsiktlig)
                       for (const c of a.consequences) if (c.cause !== "home") expect([2, 3]).not.toContain(c.day % 7);
                       for (const e of a.events) expect([2, 3]).not.toContain(e.day % 7);
+                      // en sen betalning beskrivs med rätt betalare
+                      for (const c of a.consequences) if (c.cause === "world" && c.text.includes("dag 15")) expect(c.text).toContain(TRACKS[t].base.payer);
                       runs++;
                     }
     expect(runs).toBeGreaterThan(10000);

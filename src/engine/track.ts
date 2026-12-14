@@ -45,7 +45,7 @@ export interface TrackDef {
   specialist: { name: string; role: string; pron: "hon" | "han" | "hen" };
   competitor: string;
   slot: string; // vad det är som kan gå förlorat: "passet", "platsen"…
-  base: { mondayLabel: string; runningLabel: string; inflowLabel: string };
+  base: { mondayLabel: string; runningLabel: string; inflowLabel: string; payer: string };
   extAssumption: string;
   extOkText: string;
   extBadText: string;
