@@ -23,7 +23,7 @@ Säsong 1 är åtta spelveckor i fyra kapitel. Varje kapitel börjar en torsdag 
 
 ## Profiler
 
-- **Forskare med ett resultat.** Du har kvar halva din tjänst på institutionen. Resultatet bolaget bygger på är ditt. Kontakt: Noor på universitetets innovationskontor.
+- **Forskare med ett resultat.** Resultatet bolaget bygger på kommer från din forskning på institutionen. Du känner dem som arbetar med det. Kontakt: Noor på universitetets innovationskontor.
 - **Branscherfaren grundare.** Du arbetade femton år i branschen innan du startade. Folk svarar när du ringer. Kontakt: en tidigare kollega som känner motparten.
 
 ## Kassakriser

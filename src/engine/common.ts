@@ -18,7 +18,7 @@ export const ABOUT =
 export const PROFILES: Record<ProfileId, { name: string; line: string; detail: string }> = {
   forskare: {
     name: "Forskare med ett resultat",
-    line: "Du har kvar halva din tjänst på institutionen. Resultatet bolaget bygger på är ditt.",
+    line: "Resultatet bolaget bygger på kommer från din forskning på institutionen. Du känner dem som arbetar med det.",
     detail: "Kontakt: Noor på universitetets innovationskontor.",
   },
   bransch: {

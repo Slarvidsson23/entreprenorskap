@@ -102,6 +102,48 @@ for (const [width, height] of [[320, 800], [640, 400], [844, 390], [1280, 800]])
   if (!(await other.locator(".conflict").count())) fail(`${tag}: flik B fick inget konfliktbesked`);
   await ctx.close();
 }
+// Guidad start och övningar: varje steg låses och ger återkoppling; perspektiv från säsongen rör inte spelet.
+{
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 800 } });
+  const pg = await page(ctx, `${name} övningar`);
+  await pg.goto(PAGE);
+  await pg.click("[data-act=ex-guided]");
+  for (let i = 0; i < 6; i++) {
+    const form = pg.locator("#ex-form");
+    for (const fs of await form.locator("fieldset").all()) await fs.locator("input").first().check({ force: true });
+    for (const inp of await form.locator("input[type=number]").all()) await inp.fill("30000");
+    for (const inp of await form.locator("input[type=text], textarea").all()) await inp.fill("Petra säger att Henrik bestämmer. Vi vet ännu inte om exporten räcker. Kan du visa rapporten på tisdag?");
+    await pg.click("#ex-form button[type=submit]");
+    if (!(await pg.locator(".result-box").count())) fail(`${name}: steg ${i + 1} i den guidade starten gav ingen återkoppling`);
+    const over = await pg.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+    if (over > 0) fail(`${name}: guidade starten steg ${i + 1} ${over} px utanför skärmen`);
+    if (i === 0 && name === "chromium") await axe(pg, `${name} övning`);
+    const next = pg.locator("[data-ex-next], [data-ex=done]").first();
+    if (!(await next.count())) { fail(`${name}: ingen väg vidare efter steg ${i + 1}`); break; }
+    await next.click();
+  }
+  if ((await pg.evaluate(() => document.body.dataset.stage)) !== "ovning") fail(`${name}: den guidade starten slutade inte i övningslistan`);
+  // Perspektiv mitt i säsongen
+  await pg.click("[data-ex=leave]");
+  await pg.click("[data-act=begin]");
+  await pg.click("[data-pre=prognos]");
+  await pg.click("[data-board=tidig]");
+  if (await pg.locator("[data-act=end-blocks]").count()) await pg.click("[data-act=end-blocks]");
+  for (const [n, v] of [["cash", "tidigt"], ["counterpart", "hela"], ["assumption", "betalning"], ["confidence", "70"]]) await pg.check(`input[name=${n}][value='${v}']`, { force: true });
+  await pg.click("#pred1 button[type=submit]");
+  const before = await pg.evaluate(() => localStorage.getItem("entreprenorskapslyftet-v4"));
+  await pg.click("[data-act=perspective]");
+  await pg.click("[data-ex-persp=coach]");
+  await pg.fill("#px-q1", "Vad vet du om exporten?");
+  await pg.fill("#px-q2", "Vem påverkas om löftet inte håller?");
+  await pg.fill("#px-q3", "Hur skulle Petra beskriva problemet?");
+  await pg.click("#ex-persp button[type=submit]");
+  if (!(await pg.locator(".result-box").count())) fail(`${name}: perspektivet gav ingen återkoppling`);
+  await pg.click("[data-ex=leave]");
+  if ((await pg.evaluate(() => document.body.dataset.stage)) !== "decide") fail(`${name}: tillbaka från perspektivet hamnade inte vid beslutet`);
+  if ((await pg.evaluate(() => localStorage.getItem("entreprenorskapslyftet-v4"))) !== before) fail(`${name}: perspektivet ändrade säsongens sparfil`);
+  await ctx.close();
+}
 // Bara tangentbord: från startsidan till förmötet.
 {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
