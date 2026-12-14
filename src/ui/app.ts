@@ -1,23 +1,24 @@
 import { formatKr, projectBalance, type Ore } from "../engine/core";
-import { TRACKS, TRACK_ORDER } from "../engine/content";
+import { TRACK_ORDER } from "../engine/content";
+import { chapterDef, chapterInfo, firstWeek, SEASON_LENGTH } from "../engine/season";
 import {
   INTRO, ABOUT, PROFILES, FACTS, PREBOARD, preBoardResult, BOARD_OPENING, BOARD, boardResult,
   BLOCKS_OPENING, actionLabel, actionCost, actionResult, PREDICTION_INTRO, HOME, MEDAL_TEXT, CAUSE_TEXT,
-  CRISIS_OPENING, CRISIS_TEXT, WARNING_CHOICES, PREDICTION2_INTRO, baseGap,
+  CRISIS_OPENING, CRISIS_TEXT, WARNING_CHOICES, PREDICTION2_INTRO,
 } from "../engine/common";
 import { telemetryEnabled, sendPlaythrough, clientId, cohort, APP_VERSION, SURVEY_QUESTIONS, BACKGROUNDS, type Survey } from "../data/telemetry";
 import {
   knowledgeFrom, availableActions, scorePrediction, scorePrediction2, dayLabel, dayName, makeWorld, knownEvents, hedvigAway,
-  BLOCKS, HORIZON, DEAL_DAY, GRANT, isWeekend, outlook,
+  BLOCKS, HORIZON, DEAL_DAY, GRANT, isWeekend, outlook, opening, carryFrom,
 } from "../engine/sim";
 import {
-  newGame, step, replay, toSave, outcomeOf, rewind, rewindPoints, pendingRequest, STOPS, SAVE_VERSION, type Command, type Game, type SaveFile,
+  newGame, step, replay, toSave, outcomeOf, rewind, rewindPoints, pendingRequest, summarize, type ChapterSummary, STOPS, SAVE_VERSION, type Command, type Game, type SaveFile,
 } from "../engine/campaign";
 import type { Board, Home, Mandate, Offer, Outcome, PreBoard, Prediction, Prediction2, ProfileId, TrackId, CrisisChoice, WarningChoice, DealChoice, PersonKey } from "../engine/types";
 
 // ---------------- Tillstånd och lagring ----------------
 
-const KEY = "entreprenorskapslyftet-v3";
+const KEY = "entreprenorskapslyftet-v4";
 let game: Game | null = null;
 let pick = { track: "digital" as TrackId, profile: "forskare" as ProfileId };
 let notice = "";
@@ -62,19 +63,20 @@ function run(cmd: Command) {
 const esc = (x: string) => x.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 const p = (lines: string[]) => lines.map((l) => `<p${l.startsWith("–") ? ' class="line"' : ""}>${esc(l)}</p>`).join("");
 const $ = (sel: string) => document.querySelector(sel) as HTMLElement;
-const T = () => TRACKS[game!.track];
+const T = () => chapterDef(game!.track, game!.chapter);
+const OP = () => opening(game!.track, game!.chapter, game!.carry);
 const cap = (x: string) => x.charAt(0).toUpperCase() + x.slice(1);
 const lc = (x: string) => x.charAt(0).toLowerCase() + x.slice(1);
-const world = () => makeWorld(game!.track, game!.seed);
+const world = () => makeWorld(game!.track, game!.seed, game!.chapter);
 const know = () => knowledgeFrom(world(), game!.preBoard, game!.actions);
 
 function stopLabel(day: number): string {
-  if (day === 3 || day === 10) return day === 3 ? "Helgen" : "Helgen efter vecka 4";
+  if (day === 3 || day === 10) return `Helgen efter vecka ${week(day) - 1}`;
   return cap(dayLabel(day));
 }
 /** Dag 0 är torsdag i vecka 3. Veckan börjar på måndag. */
 function week(day: number): number {
-  return 3 + Math.floor((day + 3) / 7);
+  return firstWeek(game?.chapter ?? 2) + Math.floor((day + 3) / 7);
 }
 
 const CLOCK: Partial<Record<Game["phase"], string>> = {
@@ -86,7 +88,7 @@ function clockText(): string {
   if (!game) return "";
   if (game.phase === "blocks") return `Vecka 3 · ${["torsdag 14.30", "torsdag 15.00", "torsdag 15.30", "torsdag 16.00"][Math.min(game.actions.length, 3)]}`;
   if (game.phase === "day") return `Vecka ${week(game.day)} · ${stopLabel(game.day).toLowerCase()}`;
-  if (game.phase === "end") return "Vecka 5 · torsdag dag 14";
+  if (game.phase === "end") return `Vecka ${firstWeek(game.chapter) + 2} · torsdag dag 14`;
   if (game.phase === "crisis") return `Vecka ${week(game.day)} · ${dayName(game.day)} 07.30`;
   if (game.phase === "request") return `Vecka ${week(game.day)} · ${dayName(game.day)} dag ${game.day}`;
   return `Vecka ${week(game.day)} · ${CLOCK[game.phase] ?? ""}`;
@@ -124,10 +126,10 @@ const VIEWS: Record<Game["phase"] | "start", () => string> = {
       ${p(INTRO)}
       <p class="small">${esc(ABOUT)}</p>
     </div>
-    ${saved ? `<div class="note"><p><b>Du har ett sparat spel:</b> ${esc(TRACKS[saved.track].name)}, ${esc(clockOf(saved))}.</p><div class="row"><button class="primary" data-act="resume">Fortsätt där du slutade</button></div></div>` : ""}
+    ${saved ? `<div class="note"><p><b>Du har ett sparat spel:</b> ${esc(chapterDef(saved.track, 1).name)}, kapitel ${saved.chapter}, ${esc(clockOf(saved))}.</p><div class="row"><button class="primary" data-act="resume">Fortsätt där du slutade</button></div></div>` : ""}
     <fieldset class="tracks"><legend>Välj bolag</legend>
       ${TRACK_ORDER.map((id) => {
-        const t = TRACKS[id];
+        const t = chapterDef(id, 1);
         return `<label class="card"><input type="radio" name="track" value="${id}" ${pick.track === id ? "checked" : ""}>
           <span class="t-name">${esc(t.name)}</span><span class="t-tag">${esc(t.tagline)}</span><span class="t-teaser">${esc(t.teaser)}</span></label>`;
       }).join("")}
@@ -136,19 +138,22 @@ const VIEWS: Record<Game["phase"] | "start", () => string> = {
       ${(Object.keys(PROFILES) as ProfileId[]).map((id) => `<label class="card slim"><input type="radio" name="profile" value="${id}" ${pick.profile === id ? "checked" : ""}>
         <span class="t-name">${esc(PROFILES[id].name)}</span><span class="t-tag">${esc(PROFILES[id].line)}</span><span class="t-teaser">${esc(PROFILES[id].detail)}</span></label>`).join("")}
     </fieldset>
-    <div class="row"><button class="${saved ? "" : "primary"}" data-act="begin">${saved ? "Börja ett nytt spel" : "Börja torsdagen"}</button></div>`;
+    <div class="row"><button class="${saved ? "" : "primary"}" data-act="begin">${saved ? "Börja en ny säsong" : "Börja vecka 1"}</button></div>`;
   },
 
   preboard: () => {
     const t = T();
-    return `<h2 tabindex="-1">Om tolv minuter börjar styrelsemötet</h2>
-      <p class="profile-line">${esc(PROFILES[game!.profile].line)}</p>
+    const info = chapterInfo(game!.chapter);
+    return `<p class="chapter-tag">Kapitel ${info.n} av ${SEASON_LENGTH} · ${esc(info.title)} · ${esc(info.weeks)}</p>
+      <h2 tabindex="-1">Om tolv minuter börjar styrelsemötet</h2>
+      <p class="lead">${esc(info.theme)}</p>
+      ${game!.carry ? carriedBox() : `<p class="profile-line">${esc(PROFILES[game!.profile].line)}</p>`}
       ${p(t.opening.slice(1))}
       <h3>Du hinner en sak innan mötet</h3>
       <div class="choices">${(Object.keys(PREBOARD) as PreBoard[]).map((k) => choiceBtn("pre", k, k === "specialist" ? `Fråga ${t.specialist.name} hur läget ser ut` : PREBOARD[k].label, PREBOARD[k].cost)).join("")}</div>`;
   },
 
-  board: () => `<div class="result" role="status"><p class="when">13.48 · ${esc(PREBOARD[game!.preBoard!].label)}</p>${p(preBoardResult(game!.preBoard!, T(), world()))}</div>
+  board: () => `<div class="result" role="status"><p class="when">13.48 · ${esc(PREBOARD[game!.preBoard!].label)}</p>${p(preBoardResult(game!.preBoard!, T(), world(), OP()))}</div>
       <h2 tabindex="-1">Styrelsen vill veta läget</h2>${p(BOARD_OPENING)}
       <div class="choices">${(Object.keys(BOARD(T())) as Board[]).map((k) => choiceBtn("board", k, BOARD(T())[k].label, BOARD(T())[k].detail)).join("")}</div>`,
 
@@ -158,7 +163,7 @@ const VIEWS: Record<Game["phase"] | "start", () => string> = {
     const k = know();
     const left = BLOCKS - g.actions.length;
     const avail = availableActions(g.profile).filter((a) => !g.actions.includes(a) && !(a === "alex" && k.alexArranged));
-    return `<div class="result"><p class="when">14.00 · Styrelsen</p>${p(boardResult(g.board!, g.preBoard === "prognos", t))}</div>
+    return `<div class="result"><p class="when">14.00 · Styrelsen</p>${p(boardResult(g.board!, g.preBoard === "prognos", t, OP()))}</div>
       <h2 tabindex="-1">Tre halvtimmar till klockan 16</h2>${p(BLOCKS_OPENING)}
       ${blockLog()}
       <h3>${left === 3 ? "Vad gör du först?" : `Du har ${left} spelblock kvar`}</h3>
@@ -330,7 +335,8 @@ function sideBefore(): string {
   const g = game!;
   const k = know();
   const known: string[] = [];
-  if (k.prognos) known.push(`${formatKr(baseGap(t) * 100)} saknas på måndag om inget händer.`);
+  const op = OP();
+  if (k.prognos) known.push(op.gap > 0 ? `${formatKr(op.gap)} saknas på måndag om inget händer.` : `Måndagen klaras med ${formatKr(op.balanceMonday)} kvar om inget händer.`);
   if (k.hint !== null) known.push(`${t.specialist.name} tror att det ${k.hint ? "håller" : "inte håller"}. Bedömning, inte mätt.`);
   if (k.truth !== null) known.push(`Kontrollerat: ${k.truth ? t.extOkText : t.extBadText}`);
   if (k.advance) known.push(`${t.motpart.name} kan erbjuda bättre villkor om du binder dig.`);
@@ -345,7 +351,7 @@ function sideBefore(): string {
   ];
   return `<section aria-labelledby="h-today"><h3 id="h-today">I dag</h3>
       <ul class="cal">${rows.map(([a, b, c]) => `<li><span class="time">${a}</span><span>${esc(b)}</span><span class="status">${esc(c)}</span></li>`).join("")}</ul></section>
-    <section aria-labelledby="h-cash"><h3 id="h-cash">Kassa</h3><ul class="facts">${FACTS(t).slice(0, 4).map((f) => `<li>${esc(f)}</li>`).join("")}</ul></section>
+    <section aria-labelledby="h-cash"><h3 id="h-cash">Kassa</h3><ul class="facts">${FACTS(op).map((f) => `<li>${esc(f)}</li>`).join("")}</ul></section>
     <section aria-labelledby="h-known"><h3 id="h-known">Det du vet</h3>${known.length ? `<ul class="facts">${known.map((f) => `<li>${esc(f)}</li>`).join("")}</ul>` : `<p class="small">Inget mer än det alla vet.</p>`}</section>
     <section aria-labelledby="h-people"><h3 id="h-people">Personer</h3><ul class="facts">
       <li><b>${esc(t.motpart.name)}</b>, ${esc(t.motpart.role)}</li><li><b>${esc(t.specialist.name)}</b>, ${esc(t.specialist.role)}</li>
@@ -412,7 +418,13 @@ function endView(): string {
     : `Kassan räckte hela perioden. Lägst ${formatKr(o.lowest.balance)} ${dayLabel(o.lowest.day)}`;
   const debtSum = o.debts.reduce((a, d) => a + d.amount, 0);
   const open = o.receivables.filter((r) => !r.sold);
-  return `<h2 tabindex="-1">Slutbrev: två veckor senare</h2>
+  const last = g.chapter >= SEASON_LENGTH;
+  const nextInfo = last ? null : chapterInfo(g.chapter + 1);
+  return `<h2 tabindex="-1">${last ? "Säsongsbrev: åtta veckor senare" : `Kapitelbrev: ${esc(chapterInfo(g.chapter).title.toLowerCase())}, ${esc(chapterInfo(g.chapter).weeks)}`}</h2>
+    ${last ? seasonLetter(o) : ""}
+    ${nextInfo ? `<div class="note next-chapter"><p><b>Nästa: kapitel ${nextInfo.n}, ${esc(nextInfo.title.toLowerCase())}, ${esc(nextInfo.weeks)}.</b> ${esc(nextInfo.theme)}</p>
+      <p class="small">Kassan, lånen, fordringarna, avtalen och relationerna följer med. Läs brevet först om du vill.</p>
+      <div class="row"><button class="primary" data-act="next-chapter">Vidare till kapitel ${nextInfo.n}</button></div></div>` : ""}
     <p class="lead">${esc(t.motpart.name)} ${esc(MOVE[o.counterpartMove])}. På fredagens möte valde du: ${esc(lc(dealOpt?.label ?? "–"))}${o.dealAccepted === false ? ", men motbudet godtogs inte" : ""}.</p>
     <div class="facts-grid">
       <div><span class="k">Kassa dag 14</span><span class="v">${formatKr(o.series[HORIZON].balance)}</span></div>
@@ -434,7 +446,7 @@ function endView(): string {
       ${o.receivables.some((r) => r.sold) ? `<p class="small">Sålda fakturor: ${o.receivables.filter((r) => r.sold).map((r) => `${esc(r.label)}, ${formatKr(r.amount)} såld dag ${r.sold!.day} för ${formatKr(r.sold!.net)}`).join("; ")}.</p>` : ""}
       ${o.debts.length ? `<p class="small">Lån: ${o.debts.map((d) => `${esc(d.label)} ${formatKr(d.amount)}, återbetalas dag ${d.due}`).join("; ")}.</p>` : ""}</details>
     </section>
-    ${outlookView(o)}
+    ${last ? outlookView(o) : carryOverView(o)}
     <section><h3>Relationer</h3><div class="rels">${(Object.keys(o.relations) as PersonKey[]).map((key) => {
       const r = o.relations[key];
       return `<div class="rel"><p><b>${esc(personName(key, t))}</b> ${esc(LEVEL(r.end))}${r.end !== r.start ? ` <span class="delta ${r.end < r.start ? "down" : ""}">${r.end > r.start ? "↑" : "↓"} ${Math.abs(r.end - r.start)}</span>` : ""}</p>
@@ -470,6 +482,73 @@ function endView(): string {
     </div>
     <details class="debug"><summary>Felsökningsvy för speltestare</summary>
       <pre>${esc(JSON.stringify({ spår: g.track, profil: g.profile, frö: g.seed, omvärld: o.world, vecka1: o.week1, kassaserie: o.series.map((x) => x.balance / 100) }, null, 2))}</pre></details>`;
+}
+
+/** Det som följer med från förra kapitlet, överst i kapitlets första vy. */
+function carriedBox(): string {
+  const c = game!.carry!;
+  const prev = game!.results[game!.results.length - 1];
+  const op = OP();
+  const due = op.events.filter((e) => e.cause === "carry" || /^k\d-/.test(e.id));
+  const binds = c.binds.slice(-4);
+  return `<div class="note carried"><h3>Det här följer med från kapitel ${c.chapter - 1}</h3><ul class="facts">
+    <li>Kassa: <b>${formatKr(c.cash)}</b>${prev ? ` (${prev.crises.length ? `kassan räckte inte ${prev.crises.length === 1 ? "en dag" : `${prev.crises.length} dagar`}` : "kassan räckte hela kapitlet"})` : ""}</li>
+    ${due.map((e) => `<li>${esc(cap(dayLabel(e.day)))}: ${esc(e.label)} ${formatKr(e.amount, { sign: true })}</li>`).join("")}
+    ${c.debts.length ? `<li>Lån att betala tillbaka senare: ${formatKr(c.debts.reduce((a, d) => a + d.amount, 0))}</li>` : ""}
+    ${c.receivables.length ? `<li>Fordringar som förfaller senare: ${formatKr(c.receivables.reduce((a, r) => a + r.amount, 0))}</li>` : ""}
+    ${binds.map((b) => `<li>${esc(b.text)}</li>`).join("")}
+    ${prev ? `<li>${esc(prev.motpart)}: ${esc(LEVEL(prev.relations.motpart))}. Hedvig: ${esc(LEVEL(prev.relations.hedvig))}. Alex: ${esc(LEVEL(prev.relations.alex))}.</li>` : ""}
+  </ul></div>`;
+}
+
+function carryOverView(o: Outcome): string {
+  const c = carryFrom(game!.track, o);
+  const inNext = [...c.events.filter((e) => e.day <= HORIZON).map((e) => ({ day: e.day, label: e.label, amount: e.amount })),
+    ...c.receivables.filter((r) => r.due <= HORIZON).map((r) => ({ day: r.due, label: `Betalning: ${r.label}`, amount: r.amount })),
+    ...c.debts.filter((d) => d.due <= HORIZON).map((d) => ({ day: d.due, label: `Återbetalning: ${d.label}`, amount: -d.amount }))].sort((a, b) => a.day - b.day);
+  return `<section class="outlook"><h3>Det här följer med till kapitel ${c.chapter}</h3>
+    <p>Kassa vid kapitlets start: <b>${formatKr(c.cash)}</b>.</p>
+    ${inNext.length ? `<div class="scroll"><table><thead><tr><th>Dag i nästa kapitel</th><th>Post</th><th class="num">Belopp</th></tr></thead><tbody>
+      ${inNext.map((l) => `<tr><td>${l.day}</td><td>${esc(l.label)}</td><td class="num">${formatKr(l.amount, { sign: true })}</td></tr>`).join("")}</tbody></table></div>` : `<p class="small">Inga avtalade poster flyttas till nästa kapitel.</p>`}
+    ${c.debts.filter((d) => d.due > HORIZON).length ? `<p class="small">Lån som förfaller senare: ${c.debts.filter((d) => d.due > HORIZON).map((d) => `${esc(d.label)} ${formatKr(d.amount)}`).join("; ")}.</p>` : ""}
+  </section>`;
+}
+
+const SEASON_MOVE: Record<string, string> = { hela: "band sig", mindre: "mindre steg", vantar: "väntar", annan: "gick vidare" };
+
+function seasonLetter(o: Outcome): string {
+  const g = game!;
+  const rows: ChapterSummary[] = [...g.results, summarize(g, o)];
+  const ol = outlook(g.track, o);
+  const debts = o.debts.reduce((a, d) => a + d.amount, 0);
+  const hits = rows.reduce((a, r) => a + r.hits, 0);
+  const of = rows.reduce((a, r) => a + r.of, 0);
+  const conf = rows.filter((r) => r.confidence !== null);
+  const avgConf = conf.length ? Math.round(conf.reduce((a, r) => a + r.confidence!, 0) / conf.length) : 0;
+  const owners = Object.entries(o.captable).map(([k, v]) => `${k} ${(v / 10000).toLocaleString("sv-SE", { maximumFractionDigits: 1 })} %`).join(", ");
+  const crises = rows.reduce((a, r) => a + r.crises.length, 0);
+  const viable = ol.lowest.balance >= 0
+    ? `Bolaget klarar sig till ${dayLabel(ol.day)} utan nya pengar. Lägst ${formatKr(ol.lowest.balance)}.`
+    : `Utan nya pengar tar kassan slut ${dayLabel(ol.lowest.day)}. Då saknas ${formatKr(-ol.lowest.balance)}.`;
+  const costs: string[] = [];
+  const startRel = { hedvig: 1, alex: 1, specialist: 1 };
+  if (o.relations.alex.end < startRel.alex) costs.push("Alex: hushållets tid och trygghet");
+  if (o.privateCash < o.privateStart) costs.push(`hushållets buffert: ${formatKr(o.privateStart - o.privateCash)} ligger i bolaget`);
+  if (o.flags.includes("borgen")) costs.push("hushållet: en personlig borgen");
+  if (o.relations.specialist.end < startRel.specialist) costs.push(`${T().specialist.name}: beslut som fattades utan ${T().specialist.pron === "han" ? "honom" : T().specialist.pron === "hon" ? "henne" : "hen"}`);
+  if (o.relations.hedvig.end < startRel.hedvig) costs.push("Hedvig: besked som kom sent");
+  if (rows.some((r) => r.promise === "brutet")) costs.push("motparter som fick veta för sent");
+  return `<section class="season"><p class="lead">${esc(chapterDef(g.track, 1).name)}. Åtta veckor, fyra kapitel, ${crises === 0 ? "ingen dag då kassan inte räckte" : crises === 1 ? "en dag då kassan inte räckte" : `${crises} dagar då kassan inte räckte`}.</p>
+    <div class="scroll"><table class="stack"><thead><tr><th>Kapitel</th><th>Kassa in</th><th>Kassa ut</th><th>Kriser</th><th>Motpart</th><th>Löftet</th><th>Fredagens möte</th></tr></thead><tbody>
+    ${rows.map((r) => `<tr><td>${r.chapter}. ${esc(chapterInfo(r.chapter).title)}</td><td class="num">${formatKr(r.start)}</td><td class="num">${formatKr(r.cash14)}</td><td>${r.crises.length}</td><td>${esc(r.motpart)}: ${esc(SEASON_MOVE[r.move] ?? r.move)}</td><td>${esc(r.promise ?? "–")}</td><td>${esc(r.dealLabel ? lc(r.dealLabel) : "–")}${r.dealAccepted === false ? " (inte godtaget)" : ""}</td></tr>`).join("")}
+    </tbody></table></div>
+    <div class="three">
+      <div><h4>Hur bärkraftigt blev bolaget?</h4><p>${esc(viable)}</p><p class="small">Kassa nu ${formatKr(o.series[HORIZON].balance)}. Lån ${formatKr(debts)}. Ägande: ${esc(owners)}.</p></div>
+      <div><h4>Hur väl stämde dina bedömningar?</h4><p>${of ? `${hits} av ${of} förutsägelser stämde. Du var i snitt ${avgConf} procent säker.` : "Inga förutsägelser."}</p><p class="small">${of ? esc(calibration(hits, of, avgConf)) : ""}</p></div>
+      <div><h4>Vem tog kostnaden för dina beslut?</h4><p>${costs.length ? esc(cap(costs.join("; ")) + ".") : "Ingen bar en synlig kostnad den här säsongen."}</p></div>
+    </div>
+    ${o.proofs.length ? `<h4>Företagsbevis under säsongen</h4><ul class="facts">${o.proofs.map((pf) => `<li>Kapitel ${pf.chapter}: ${esc(pf.text)}</li>`).join("")}</ul>` : ""}
+  </section>`;
 }
 
 const KIND: Record<string, string> = { avtalat: "avtalat", fordran: "fordran", lan: "lån", fast: "fast kostnad" };
@@ -640,6 +719,7 @@ document.addEventListener("click", (ev) => {
   } else if (d.act === "load-save") {
     importSave((document.getElementById("save-in") as HTMLTextAreaElement).value);
   } else if (d.act === "share") share(el);
+  else if (d.act === "next-chapter") run({ t: "chapter" });
 });
 
 document.addEventListener("change", (ev) => {
@@ -702,9 +782,10 @@ function share(btn: HTMLButtonElement) {
   st.textContent = "Skickar …";
   void sendPlaythrough({
     client_id: clientId(), app_version: APP_VERSION, track: g.track, profile: g.profile, seed: g.seed,
-    choices: { v: SAVE_VERSION, commands: g.commands },
+    choices: { v: SAVE_VERSION, chapter: g.chapter, commands: g.commands },
     prediction: { p1: g.prediction, p2: g.prediction2 },
     outcome: {
+      chapter: g.chapter, season: g.results.map((r) => ({ chapter: r.chapter, cash14: r.cash14, crises: r.crises.length, promise: r.promise, deal: r.deal, hits: r.hits })),
       world: o.world, week1: o.week1, crises: o.crises.map((c) => ({ day: c.day, gap: c.gap, choice: c.choice })), requests: o.requests.map((r) => ({ id: r.id, reply: r.reply })), lowest: o.lowest, cash14: o.series[HORIZON].balance, counterpartMove: o.counterpartMove,
       medals: o.medals, proofs: o.proofs.map((x) => x.text), binds: o.binds.map((x) => x.text), captable: o.captable, dealAccepted: o.dealAccepted,
       promises: o.promises.map((x) => x.status), relations: Object.fromEntries(Object.entries(o.relations).map(([k, r]) => [k, r.end - r.start])),

@@ -17,6 +17,8 @@ Entreprenörskapslyftet är ett webbaserat textdrama på svenska för vuxna som 
 - `src/engine/sim.ts` räknar fram hela utfallet ur spelarens val. `src/engine/campaign.ts` håller spelet som en lista av kommandon; tillståndet återskapas alltid med `replay()`, och listan är sparfilen. Ändra inte betydelsen av ett befintligt kommando utan att höja `SAVE_VERSION`.
 - **Varje kassapost har `known`: dagen grundaren får veta om den.** Poster som beror på hur omvärlden blev ska ha `known` satt till den dagen, annars läcker framtiden i prognosen. Testerna i `tests/campaign.test.ts` kontrollerar att det som syns fram till i dag stämmer och att senare beslut aldrig ändrar det som redan hänt.
 - `say()` sätter dagen för efterföljande `rel()`, `settle()` och `medal()`. Skriv följden innan relationsändringen den förklarar.
+- **Säsong 1 har fyra kapitel** (`src/engine/season.ts`): kapitel 1 i `kapitel1.ts`, kapitel 2 i `content.ts`, kapitel 3 och 4 i `kapitel3.ts` och `kapitel4.ts`. Varje kapitel är dag 0–14. `carryFrom()` för över kassa, poster efter dag 14 (flyttade 14 dagar), fordringar, lån, flaggor, åtaganden, ägande och relationer. Motpartens relation följer bara med om det är samma person. Använd flaggor (`c.flag`) för att ett beslut ska få följder i ett senare kapitel, och `baseFor`/`onStart` för att läsa dem.
+- Förfallodagar för fordringar och lån ska ligga på vardagar även efter dag 14. Testerna kontrollerar det.
 
 ## Arbetssätt
 

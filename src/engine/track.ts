@@ -37,6 +37,9 @@ export interface Ctx {
   move(m: CounterpartMove): void;
   flag(name: string): void;
   hasFlag(name: string): boolean;
+  /** Kreditera en fordran som ännu inte är betald. Returnerar false om den inte finns. */
+  dropReceivable(label: string): boolean;
+  chapter: number;
 }
 
 /** Alla belopp i ett spår, i kronor. Texterna hämtar sina siffror härifrån. */
@@ -113,4 +116,22 @@ export interface TrackDef {
   resolve(c: Ctx): void;
   deal: DealDef;
   requests: RequestDef[];
+  /** Körs dag 0 innan något annat, med det som följt med från tidigare kapitel. */
+  onStart?(c: Ctx): void;
+  /** Grundflödena kan bero på avtal och beslut från tidigare kapitel. */
+  baseFor?(flags: string[]): Partial<Pick<Econ, "monday" | "running" | "inflow">>;
+  /** Frågor till sakkunnig granskning av kapitlet. */
+  review?: string[];
+}
+
+export interface ChapterInfo {
+  n: number;
+  title: string;
+  weeks: string;
+  theme: string;
+  /** Förfrågningar som gäller alla spår i kapitlet. */
+  requests: RequestDef[];
+  /** Dagar då Hedvig inte går att nå. */
+  hedvigAway: number[];
+  hedvigAwayText: string;
 }

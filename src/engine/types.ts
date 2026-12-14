@@ -51,6 +51,7 @@ export interface WeekSummary {
   offer: Offer;
   specialistTrust: number;
   flags: string[]; // t.ex. "delat-parti", "delade-data", "teo-slutar"
+  openReceivables: Ore; // obetalda, osålda kundfordringar som är kända dag 8
 }
 
 /** Det som är sant i omvärlden. Bestäms helt av spår och startfrö. */
@@ -81,6 +82,7 @@ export type Cause =
   | "mandate"
   | "home"
   | "world"
+  | "carry"
   | "choice:crisis"
   | "choice:request"
   | "choice:warning"
@@ -122,7 +124,25 @@ export interface Receivable {
   sold?: { day: number; net: Ore; fee: Ore }; // såld till ett finansbolag
 }
 
+/** Det som följer med från ett kapitel till nästa. Dagar är räknade i det nya kapitlet. */
+export interface Carry {
+  chapter: number;
+  cash: Ore;
+  relations: Record<PersonKey, number>;
+  motpartName: string | null;
+  events: CashEvent[];
+  receivables: Receivable[];
+  debts: { label: string; amount: Ore; due: number; day: number }[];
+  flags: string[];
+  binds: { text: string; day: number; chapter: number }[];
+  proofs: { text: string; day: number; chapter: number }[];
+  captable: Record<string, number>;
+  privateCash: Ore;
+}
+
 export interface Outcome {
+  chapter: number;
+  base: { monday: { label: string; amount: number; payee: string }; running: { label: string; amount: number }; inflow: { label: string; amount: number; payer: string } };
   world: World;
   knowledge: Knowledge;
   start: Ore;
@@ -141,8 +161,8 @@ export interface Outcome {
   postponed: boolean;
   failedAssumptions: Prediction["assumption"][];
   medalDays: Record<string, number>;
-  binds: { text: string; day: number }[];
-  proofs: { text: string; day: number }[];
+  binds: { text: string; day: number; chapter: number }[];
+  proofs: { text: string; day: number; chapter: number }[];
   captable: Record<string, number>;
   privateCash: Ore; // kvar av hushållets buffert
   privateStart: Ore;

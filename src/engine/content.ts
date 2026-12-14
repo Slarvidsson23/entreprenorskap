@@ -44,6 +44,20 @@ const livsmedel: TrackDef = {
   teaser: `Grossisten vill ha ${L.orderA} hinkar. Provbatchen höll. Nästa råvaruparti kommer från en annan odlare.`,
   pOk: 0.55,
   econ: L,
+  baseFor: (flags) => {
+    if (!flags.includes("k1-klar")) return {};
+    if (flags.includes("restaurang-rorligt")) return { inflow: { label: "Restaurangerna, första månaden", amount: 26000, payer: "Restaurangerna" } };
+    if (flags.includes("restaurangavtal")) return { inflow: { label: "Restaurangerna, första månaden", amount: 36000, payer: "Restaurangerna" } };
+    return { inflow: { label: "Försäljning i gårdsbutiker", amount: 9000, payer: "Gårdsbutikerna" } };
+  },
+  onStart: (c) => {
+    if (c.hasFlag("mikael-smakat")) c.rel("motpart", 1, "Han minns provsmakningen i vecka 1.", "carry");
+  },
+  review: [
+    "Är 400 hinkar till en grossist som provar en ny leverantör en rimlig första order?",
+    "Är ett regionalt distributionsavtal med 45 000 kr i bidrag mot ensamrätt i tolv månader och 800 hinkar i månaden ett trovärdigt erbjudande?",
+    "Är förseningsersättning på 450 kr och dröjsmålsränta rätt sätt att beskriva kostnaden för ett uppskjutet förfall mellan företag?",
+  ],
   motpart: { name: "Mikael", role: "inköpare hos grossisten" },
   specialist: { name: "Samira", role: "produktutvecklare", pron: "hon" },
   competitor: "Åker & Kvarn",
@@ -233,6 +247,7 @@ const livsmedel: TrackDef = {
         }
         c.bind(`Minst ${num(L.dealMin)} hinkar i månaden till distributören`);
         c.bind("Ensamrätt för distributören i regionen i tolv månader");
+        c.flag("ensamratt");
         if (c.hasFlag("delat-parti")) {
           c.say(12, "Samira räknar på produktionen. – Med partiet vi delar med Åker & Kvarn klarar vi första månaden. Sedan behöver vi en egen odlare.", "choice:deal");
         } else {
@@ -330,6 +345,17 @@ const medtech: TrackDef = {
     "Testpartnern håller en verifieringsplats. Delprovet stödjer ett avgränsat krav. Vilken dokumentversion som gäller har ingen skrivit ner.",
   pOk: 0.5,
   econ: M,
+  baseFor: (flags) => {
+    if (!flags.includes("k1-klar")) return {};
+    if (flags.includes("nordrehab")) return { inflow: { label: "Nordrehabs andra betalning", amount: flags.includes("nordrehab-motbud") ? 60000 : 75000, payer: "Nordrehab" } };
+    return { inflow: { label: "Konsultuppdrag åt institutionen", amount: 30000, payer: "Institutionen" } };
+  },
+  review: [
+    "Är 85 000 kr för ett användbarhetstest med femton patienter och mätning hos en testpartner rimligt?",
+    "Är det realistiskt att en testplats förbrukas om dokumentationen inte motsvarar partnerns kravlista?",
+    "Är 800 000 kr för 10 procent (8 Mkr efter investeringen) rimligt för ett medicintekniskt bolag med en verifierad milstolpe men utan CE-märkning?",
+    "Är 400 000 kr i utvecklingskapital mot exklusiv nordisk distribution i 24 månader ett trovärdigt erbjudande från en distributör?",
+  ],
   motpart: { name: "Alma", role: "samordnare hos testpartnern" },
   specialist: { name: "Amal", role: "ansvarig för kvalitet och regulatoriska frågor", pron: "hon" },
   competitor: "Rörelsepunkt",
@@ -415,6 +441,7 @@ const medtech: TrackDef = {
       if (w.extOk || fixed) {
         c.rel("motpart", 1, "Platsen hon höll åt er användes.", "offer");
         c.proof("Verifierad milstolpe: oberoende test godkänt mot i förväg fastställda krav");
+        c.flag("verifierad");
         c.settle(p, c.lateCall && !w.extOk && k.truth !== false && mandate === "inget" ? "omförhandlat" : "hållet");
         c.move("hela");
         c.add({ id: "M-A-13-etapp", day: 13, amount: kr(M.milestone), label: "Etappbetalning från industripartnern", status: "avtalat", cause: "offer", known: 8 });
@@ -491,6 +518,7 @@ const medtech: TrackDef = {
         c.add({ id: "M-D-11-adrian", day: 11, amount: kr(amount), label: "Utvecklingskapital från distributören", status: "avtalat", cause: "choice:deal" });
         c.say(11, `Adrians ${f(amount)} kom in på måndagen.`, "choice:deal");
         c.bind("Exklusiv distribution i Norden för Adrians företag i 24 månader");
+        c.flag("adrian-exklusiv");
         c.say(12, "Daniel Berg på Rörelsepunkt hör av sig. De söker en partner för privatkliniker i Danmark. Avtalet med Adrian gäller hela Norden.", "choice:deal");
         c.rel("specialist", -1, "Frågan om produktansvar lämnades öppen i avtalet.", "choice:deal");
       } else if (choice === "b") {
@@ -500,6 +528,7 @@ const medtech: TrackDef = {
         c.say(12, "Ester ringer Amal och frågar hur riskanalysen uppdateras. Amal frågar dig efteråt vad hon får berätta.", "choice:deal");
         c.say(14, `Emissionen registrerades. Ester äger ${pct(ester.ppm)} av bolaget. Första månadsrapporten ska lämnas om fyra veckor.`, "choice:deal");
         c.bind("Månadsrapport till Ester Berglund");
+        c.flag("ester");
       } else {
         c.say(11, "Du tackade nej till båda. Adrian sa att han hör av sig om ett kvartal.", "choice:deal");
         if (c.profile === "forskare") c.say(12, "Noor skickar ansökningsmallen för nästa steg i verifieringsprogrammet. Beslut tas om sex veckor.", "choice:deal");
@@ -569,6 +598,16 @@ const digital: TrackDef = {
     "Integratören kan börja på måndag. Piloten på syntetiska data är klar. Vem som får godkänna riktiga data vet du inte säkert.",
   pOk: 0.45,
   econ: D,
+  baseFor: (flags) => {
+    if (!flags.includes("k1-klar")) return {};
+    if (flags.includes("forstudie")) return { inflow: { label: "Kundens första delbetalning för förstudien", amount: flags.includes("metod-var") ? 50000 : 60000, payer: "Kunden" } };
+    return { inflow: { label: "Betald workshop hos en annan grossist", amount: 20000, payer: "Grossisten" } };
+  },
+  review: [
+    "Krävs ett personuppgiftsbiträdesavtal och en konsekvensbedömning när en lagerexport också innehåller personalscheman?",
+    "Är 1 100 kr i timmen för en integratör och 180 000 kr för ett integrationsprojekt rimliga nivåer?",
+    "Är det vanligt att en kund kräver exklusivitet på en funktion i 18 månader mot ett betalt projekt?",
+  ],
   motpart: { name: "Petra", role: "planerare hos kunden" },
   specialist: { name: "Teo", role: "dataingenjör, anställd på halvtid", pron: "han" },
   competitor: "Siktlinje",
@@ -729,6 +768,7 @@ const digital: TrackDef = {
         c.say(11, `Kundens ${f(amount / 2)} kom in.`, "choice:deal");
         c.receivable("Integrationsprojekt, andra delen", kr(amount / 2), 29);
         c.bind("Kampanjprognosen exklusiv för kunden i 18 månader");
+        c.flag("exklusiv-kampanj");
         c.say(13, "Vera Holm på Siktlinje frågar om ni kan leverera kampanjprognosen till en annan grossist via dem. Avtalet hindrar det.", "choice:deal");
         c.rel("specialist", -1, "Teo fick veta att det han byggt inte får säljas till fler.", "choice:deal");
       } else if (choice === "b") {

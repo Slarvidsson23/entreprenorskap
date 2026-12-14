@@ -2,11 +2,12 @@
 // Allt tillstånd återskapas ur en lista av kommandon. Listan är sparfilen.
 // Samma spår, profil, frö och kommandon ger alltid samma spel.
 
-import { TRACKS } from "./content";
-import { BLOCKS, DEAL_DAY, HORIZON, availableActions, isWeekend, knowledgeFrom, makeWorld, simulate } from "./sim";
+import { chapterDef, SEASON_LENGTH } from "./season";
+import { BLOCKS, DEAL_DAY, HORIZON, availableActions, carryFrom, freshCarry, isWeekend, knowledgeFrom, makeWorld, scorePrediction, scorePrediction2, simulate } from "./sim";
 import type {
   ActionId,
   Board,
+  Carry,
   Choices,
   CrisisChoice,
   DealChoice,
@@ -22,8 +23,8 @@ import type {
   WarningChoice,
 } from "./types";
 
-export const SAVE_VERSION = 3;
-export const CONTENT_VERSION = "steg-3";
+export const SAVE_VERSION = 4;
+export const CONTENT_VERSION = "sasong-1";
 
 export type Command =
   | { t: "pre"; v: PreBoard }
@@ -37,7 +38,8 @@ export type Command =
   | { t: "reply"; id: string; v: string }
   | { t: "warning"; v: WarningChoice }
   | { t: "predict2"; v: Prediction2 }
-  | { t: "deal"; v: DealChoice };
+  | { t: "deal"; v: DealChoice }
+  | { t: "chapter" };
 
 export interface SaveFile {
   v: number;
@@ -50,8 +52,33 @@ export interface SaveFile {
 
 export type Phase = "preboard" | "board" | "blocks" | "predict1" | "decide" | "day" | "crisis" | "request" | "warning" | "predict2" | "deal" | "end";
 
+/** Sammanfattning av ett avslutat kapitel, för säsongsbrevet. */
+export interface ChapterSummary {
+  chapter: number;
+  start: number;
+  cash14: number;
+  lowest: number;
+  crises: { day: number; choice: string }[];
+  medals: string[];
+  proofs: string[];
+  motpart: string;
+  promise: string | null;
+  move: string;
+  deal: DealChoice | null;
+  dealLabel: string | null;
+  dealAccepted: boolean | null;
+  hits: number;
+  of: number;
+  confidence: number | null;
+  relations: Record<string, number>;
+  extOk: boolean;
+}
+
 export interface Game {
   track: TrackId;
+  chapter: number;
+  carry: Carry | null;
+  results: ChapterSummary[];
   profile: ProfileId;
   seed: number;
   commands: Command[];
@@ -76,9 +103,9 @@ export interface Game {
 /** Dagar då spelet stannar. Helgen visas som ett stopp på söndagen. */
 export const STOPS = [0, 1, 3, 4, 5, 6, 7, 8, 10, 11, 12, 13, 14];
 
-export function newGame(track: TrackId, profile: ProfileId, seed: number): Game {
+export function newGame(track: TrackId, profile: ProfileId, seed: number, chapter = 1): Game {
   return {
-    track, profile, seed, commands: [], phase: "preboard", day: 0, prevDay: -1,
+    track, profile, seed, commands: [], phase: "preboard", day: 0, prevDay: -1, chapter, carry: null, results: [],
     preBoard: null, board: null, actions: [], blocksDone: false, prediction: null,
     offer: null, mandate: null, home: null, crises: {}, replies: {}, warning: null, prediction2: null, deal: null,
   };
@@ -95,7 +122,7 @@ export function choicesOf(g: Game): Choices | null {
 /** Utfallet givet alla beslut hittills. Vad spelaren får se styrs av `day` och händelsernas `known`. */
 export function outcomeOf(g: Game): Outcome | null {
   const c = choicesOf(g);
-  return c ? simulate(g.track, g.profile, c, g.seed) : null;
+  return c ? simulate(g.track, g.profile, c, g.seed, g.carry ?? freshCarry(g.track, g.chapter)) : null;
 }
 
 function fail(msg: string): never {
@@ -120,7 +147,7 @@ export function apply(g0: Game, cmd: Command): Game {
       if (g.phase !== "blocks" || g.blocksDone) fail("Spelblocken är slut");
       if (g.actions.length >= BLOCKS || g.actions.includes(cmd.v)) fail("Samtalet går inte att välja");
       if (!availableActions(g.profile).includes(cmd.v)) fail("Samtalet finns inte för profilen");
-      const k = knowledgeFrom(makeWorld(g.track, g.seed), g.preBoard, g.actions);
+      const k = knowledgeFrom(makeWorld(g.track, g.seed, g.chapter), g.preBoard, g.actions);
       if (cmd.v === "alex" && k.alexArranged) fail("Alex vet redan");
       g.actions.push(cmd.v);
       if (g.actions.length >= BLOCKS) g.blocksDone = true;
@@ -188,13 +215,53 @@ export function apply(g0: Game, cmd: Command): Game {
     case "deal": {
       if (g.phase !== "deal") fail("Inget möte nu");
       const o = outcomeOf(g)!;
-      const opt = TRACKS[g.track].deal.options(o.week1).find((x) => x.id === cmd.v);
+      const opt = chapterDef(g.track, g.chapter).deal.options(o.week1).find((x) => x.id === cmd.v);
       if (!opt || !opt.available) fail("Alternativet är inte tillgängligt");
       g.deal = cmd.v;
       g.phase = pendingPhase(g);
       return g;
     }
+    case "chapter": {
+      if (g.phase !== "end") fail("Kapitlet är inte slut");
+      if (g.chapter >= SEASON_LENGTH) fail("Säsongen är slut");
+      const o = outcomeOf(g)!;
+      const next: Game = {
+        ...newGame(g.track, g.profile, g.seed, g.chapter + 1),
+        commands: g.commands,
+        carry: carryFrom(g.track, o),
+        results: [...g.results, summarize(g, o)],
+      };
+      return next;
+    }
   }
+}
+
+export function summarize(g: Game, o: Outcome): ChapterSummary {
+  const def = chapterDef(g.track, g.chapter);
+  const p = o.promises.find((x) => x.to !== "Alex");
+  const s1 = g.prediction ? scorePrediction(g.prediction, o) : null;
+  const s2 = g.prediction2 ? scorePrediction2(g.track, g.prediction2, o) : null;
+  const opt = g.deal ? def.deal.options(o.week1).find((x) => x.id === g.deal) : undefined;
+  return {
+    chapter: g.chapter,
+    start: o.start,
+    cash14: o.series[HORIZON].balance,
+    lowest: o.lowest.balance,
+    crises: o.crises.map((c) => ({ day: c.day, choice: c.choice })),
+    medals: [...o.medals],
+    proofs: o.proofs.filter((x) => x.chapter === g.chapter).map((x) => x.text),
+    motpart: def.motpart.name,
+    promise: p ? p.status : null,
+    move: o.counterpartMove,
+    deal: g.deal,
+    dealLabel: opt?.label ?? null,
+    dealAccepted: o.dealAccepted,
+    hits: (s1?.hits ?? 0) + (s2?.hits ?? 0),
+    of: (s1 ? 3 : 0) + (s2 ? 2 : 0),
+    confidence: s1 ? Math.round((s1.confidence * 3 + (s2 ? s2.confidence * 2 : 0)) / (3 + (s2 ? 2 : 0))) : null,
+    relations: { hedvig: o.relations.hedvig.end, alex: o.relations.alex.end, motpart: o.relations.motpart.end, specialist: o.relations.specialist.end },
+    extOk: o.world.extOk,
+  };
 }
 
 /** Den förfrågan som väntar på svar i dag, om någon. */
@@ -226,7 +293,7 @@ export function step(g: Game, cmd: Command): Game {
 
 export function replay(save: SaveFile): Game {
   if (save.v !== SAVE_VERSION) fail(`Sparfilen har version ${save.v}, spelet läser version ${SAVE_VERSION}`);
-  if (!TRACKS[save.track]) fail("Okänt spår i sparfilen");
+  if (!["livsmedel", "medtech", "digital"].includes(save.track)) fail("Okänt spår i sparfilen");
   if (save.profile !== "forskare" && save.profile !== "bransch") fail("Okänd profil i sparfilen");
   if (!Number.isSafeInteger(save.seed)) fail("Ogiltigt frö i sparfilen");
   let g = newGame(save.track, save.profile, save.seed);
@@ -252,15 +319,24 @@ export function rewind(g: Game, n: number): Game {
 /** Index för kommandon man kan spola tillbaka till, med etikett. */
 export function rewindPoints(g: Game): { label: string; keep: number }[] {
   const out: { label: string; keep: number }[] = [];
-  const idx = (t: Command["t"]) => g.commands.findIndex((c) => c.t === t);
-  const p1 = idx("predict1");
+  const p1 = g.commands.map((c, i) => (c.t === "predict1" ? i : -1)).filter((i) => i >= 0).pop() ?? -1;
   if (p1 >= 0) out.push({ label: "Klockan 16 på torsdagen", keep: p1 + 1 });
+  // Bara punkter i det kapitel spelaren befinner sig i, plus början av varje tidigare kapitel.
+  let ch = 1;
+  let chStart = 0;
   g.commands.forEach((c, i) => {
+    if (c.t === "chapter") {
+      ch++;
+      chStart = i + 1;
+      return;
+    }
+    if (ch !== g.chapter) return;
     if (c.t === "crisis") out.push({ label: `Kassan dag ${c.day}`, keep: i });
     if (c.t === "reply" && c.v !== "ignorera") out.push({ label: `Svaret till ${requestFrom(g, c.id)}`, keep: i });
     if (c.t === "warning") out.push({ label: "Tisdagens samtal", keep: i });
     if (c.t === "predict2") out.push({ label: "Fredagens möte", keep: i + 1 });
   });
+  if (g.chapter > 1) out.push({ label: `Början av kapitel ${g.chapter}`, keep: chStart });
   return out;
 }
 
