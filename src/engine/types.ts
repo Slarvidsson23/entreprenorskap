@@ -40,6 +40,7 @@ export interface Choices {
   replies?: Record<string, string>; // svar på förfrågningar; utelämnat: inget svar
   warning?: WarningChoice; // utelämnat: vänta (steg 1)
   deal?: DealChoice; // utelämnat: inget möte i vecka 2
+  content?: string; // innehållsversion; utelämnat: senaste
 }
 
 /** Läget efter vecka 1, som villkoren i fredagens möte bygger på. */
@@ -181,6 +182,7 @@ export interface Outcome {
   privateStart: Ore;
   crises: CrisisRecord[];
   debts: Debt[];
+  recurring: { label: string; perMonth: Ore; firstDay: number; months: number }[];
   people: Record<string, number>;
   requests: RequestRecord[];
   flags: string[];

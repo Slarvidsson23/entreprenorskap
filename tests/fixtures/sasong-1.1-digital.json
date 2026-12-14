@@ -1,0 +1,427 @@
+{
+ "v": 4,
+ "content": "sasong-1.1",
+ "track": "digital",
+ "profile": "forskare",
+ "seed": 7,
+ "commands": [
+  {
+   "t": "pre",
+   "v": "prognos"
+  },
+  {
+   "t": "board",
+   "v": "optimistisk"
+  },
+  {
+   "t": "act",
+   "v": "alex"
+  },
+  {
+   "t": "endBlocks"
+  },
+  {
+   "t": "predict1",
+   "v": {
+    "cash": "tidigt",
+    "counterpart": "mindre",
+    "assumption": "inget",
+    "confidence": 70
+   }
+  },
+  {
+   "t": "decide",
+   "offer": "A",
+   "mandate": "grans",
+   "home": "ringt"
+  },
+  {
+   "t": "next"
+  },
+  {
+   "t": "next"
+  },
+  {
+   "t": "next"
+  },
+  {
+   "t": "next"
+  },
+  {
+   "t": "next"
+  },
+  {
+   "t": "reply",
+   "id": "alex-stuga",
+   "v": "delvis"
+  },
+  {
+   "t": "reply",
+   "id": "siktlinje-monter",
+   "v": "dela"
+  },
+  {
+   "t": "next"
+  },
+  {
+   "t": "reply",
+   "id": "hedvig-prognos",
+   "v": "kort"
+  },
+  {
+   "t": "next"
+  },
+  {
+   "t": "predict2",
+   "v": {
+    "counter": "ja",
+    "cash14": "lag",
+    "confidence": 60
+   }
+  },
+  {
+   "t": "deal",
+   "v": "c"
+  },
+  {
+   "t": "next"
+  },
+  {
+   "t": "next"
+  },
+  {
+   "t": "next"
+  },
+  {
+   "t": "next"
+  },
+  {
+   "t": "next"
+  },
+  {
+   "t": "next"
+  },
+  {
+   "t": "chapter"
+  },
+  {
+   "t": "pre",
+   "v": "alex"
+  },
+  {
+   "t": "board",
+   "v": "tidig"
+  },
+  {
+   "t": "endBlocks"
+  },
+  {
+   "t": "predict1",
+   "v": {
+    "cash": "aldrig",
+    "counterpart": "vantar",
+    "assumption": "betalning",
+    "confidence": 70
+   }
+  },
+  {
+   "t": "decide",
+   "offer": "C",
+   "mandate": "fritt",
+   "home": "ringt"
+  },
+  {
+   "t": "next"
+  },
+  {
+   "t": "next"
+  },
+  {
+   "t": "next"
+  },
+  {
+   "t": "crisis",
+   "day": 4,
+   "v": "hedvig"
+  },
+  {
+   "t": "next"
+  },
+  {
+   "t": "next"
+  },
+  {
+   "t": "reply",
+   "id": "alex-heltid",
+   "v": "senare"
+  },
+  {
+   "t": "reply",
+   "id": "siktlinje",
+   "v": "prata"
+  },
+  {
+   "t": "next"
+  },
+  {
+   "t": "reply",
+   "id": "hedvig-rapport",
+   "v": "skicka"
+  },
+  {
+   "t": "next"
+  },
+  {
+   "t": "predict2",
+   "v": {
+    "counter": "nej",
+    "cash14": "lag",
+    "confidence": 60
+   }
+  },
+  {
+   "t": "deal",
+   "v": "c"
+  },
+  {
+   "t": "next"
+  },
+  {
+   "t": "next"
+  },
+  {
+   "t": "next"
+  },
+  {
+   "t": "next"
+  },
+  {
+   "t": "next"
+  },
+  {
+   "t": "next"
+  },
+  {
+   "t": "chapter"
+  },
+  {
+   "t": "pre",
+   "v": "prognos"
+  },
+  {
+   "t": "board",
+   "v": "vanta"
+  },
+  {
+   "t": "act",
+   "v": "kontroll"
+  },
+  {
+   "t": "act",
+   "v": "alex"
+  },
+  {
+   "t": "act",
+   "v": "noor"
+  },
+  {
+   "t": "predict1",
+   "v": {
+    "cash": "tidigt",
+    "counterpart": "mindre",
+    "assumption": "betalning",
+    "confidence": 70
+   }
+  },
+  {
+   "t": "decide",
+   "offer": "A",
+   "mandate": "inget",
+   "home": "inget"
+  },
+  {
+   "t": "next"
+  },
+  {
+   "t": "next"
+  },
+  {
+   "t": "next"
+  },
+  {
+   "t": "crisis",
+   "day": 4,
+   "v": "privat"
+  },
+  {
+   "t": "next"
+  },
+  {
+   "t": "next"
+  },
+  {
+   "t": "reply",
+   "id": "alex-sparkonto",
+   "v": "plan"
+  },
+  {
+   "t": "reply",
+   "id": "teo-optioner",
+   "v": "ja"
+  },
+  {
+   "t": "next"
+  },
+  {
+   "t": "crisis",
+   "day": 7,
+   "v": "hedvig"
+  },
+  {
+   "t": "reply",
+   "id": "hedvig-liv",
+   "v": "ignorera"
+  },
+  {
+   "t": "next"
+  },
+  {
+   "t": "predict2",
+   "v": {
+    "counter": "nej",
+    "cash14": "lag",
+    "confidence": 60
+   }
+  },
+  {
+   "t": "deal",
+   "v": "c"
+  },
+  {
+   "t": "next"
+  },
+  {
+   "t": "next"
+  },
+  {
+   "t": "next"
+  },
+  {
+   "t": "next"
+  },
+  {
+   "t": "next"
+  },
+  {
+   "t": "next"
+  },
+  {
+   "t": "chapter"
+  },
+  {
+   "t": "pre",
+   "v": "prognos"
+  },
+  {
+   "t": "board",
+   "v": "optimistisk"
+  },
+  {
+   "t": "act",
+   "v": "motpart"
+  },
+  {
+   "t": "act",
+   "v": "kontroll"
+  },
+  {
+   "t": "endBlocks"
+  },
+  {
+   "t": "predict1",
+   "v": {
+    "cash": "aldrig",
+    "counterpart": "hela",
+    "assumption": "inget",
+    "confidence": 70
+   }
+  },
+  {
+   "t": "decide",
+   "offer": "C",
+   "mandate": "inget",
+   "home": "ringt"
+  },
+  {
+   "t": "next"
+  },
+  {
+   "t": "next"
+  },
+  {
+   "t": "next"
+  },
+  {
+   "t": "crisis",
+   "day": 4,
+   "v": "paminnelse"
+  },
+  {
+   "t": "next"
+  },
+  {
+   "t": "next"
+  },
+  {
+   "t": "reply",
+   "id": "alex-lon",
+   "v": "beror"
+  },
+  {
+   "t": "reply",
+   "id": "dataskyddsombud",
+   "v": "ignorera"
+  },
+  {
+   "t": "next"
+  },
+  {
+   "t": "reply",
+   "id": "hedvig-budget",
+   "v": "siffror"
+  },
+  {
+   "t": "next"
+  },
+  {
+   "t": "predict2",
+   "v": {
+    "counter": "ja",
+    "cash14": "lag",
+    "confidence": 60
+   }
+  },
+  {
+   "t": "deal",
+   "v": "b"
+  },
+  {
+   "t": "next"
+  },
+  {
+   "t": "next"
+  },
+  {
+   "t": "next"
+  },
+  {
+   "t": "next"
+  },
+  {
+   "t": "next"
+  },
+  {
+   "t": "next"
+  }
+ ]
+}

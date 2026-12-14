@@ -179,6 +179,7 @@ const medtech: TrackDef = {
         label: `Ta lånet med personlig borgen på ${f(M.guarantee)}`,
         detail: `${f(M.almi)} onsdag dag 13. Ränta från första dagen.`,
         binds: `Personlig borgen på ${f(M.guarantee)}.`,
+        control: "Almi tar inga röster. Om bolaget inte kan betala kan Almi kräva ditt hushåll på upp till borgensbeloppet.",
         available: o.promise !== "brutet" || o.flags.includes("syndikat"),
         why: o.promise !== "brutet" || o.flags.includes("syndikat") ? undefined : "Jenny vill se etappavtalet fungera först.",
       },
@@ -187,6 +188,7 @@ const medtech: TrackDef = {
         label: "Motbud: samma lån utan personlig borgen, med pant i bolagets avtal",
         detail: "Jenny lär fråga Sofia om etappavtalet.",
         binds: "Bolagets avtal och fordringar som säkerhet.",
+        control: "Almi tar inga röster. Bolagets fordringar är pantsatta och kan inte säljas utan Almis medgivande.",
         available: true,
       },
       {
@@ -741,6 +743,7 @@ const digital: TrackDef = {
         detail: `${f(D.rollout / 2)} måndag dag 11 och ${f(D.rollout / 2)} vid godkänd drift.`,
         binds: "Support 06–22 i tolv månader.",
         available: true,
+        control: "Henrik kan kräva svar 06–22 alla vardagar. Någon hos er måste ha jour, och det avgör avtalet, inte ni.",
       },
       {
         id: "b",
@@ -748,6 +751,7 @@ const digital: TrackDef = {
         detail: "Henrik lär fråga Petra hur reservrutinen fungerar.",
         binds: "Support 08–17 i tolv månader.",
         available: true,
+        control: "Ni bestämmer bemanningen. Kunden har en egen reservrutin utanför kontorstid.",
       },
       {
         id: "c",
@@ -765,9 +769,15 @@ const digital: TrackDef = {
         c.receivable("Införande, andra delen", kr(D.rollout / 2), 32);
         c.bind(`Support 06–22 i tolv månader, ${f(D.monthly)} i månaden`);
         c.flag("inforande");
-        if (!c.hasFlag("jour")) {
+        // Den återkommande intäkten och vad den kostar att leverera.
+        c.recurring("Support och licens, Henrik", kr(D.monthly), 41, 12);
+        if (c.hasFlag("jour")) {
+          c.recurring("Jourkonsult 06–22", kr(-D.oncall), 32, 11);
+        } else {
           c.bind("Jour 06–22 måste ordnas före vecka 9");
+          c.recurring("Jourkonsult 06–22, från vecka 9", kr(-D.oncall), 18, 12);
           c.rel("specialist", -1, "Teo ser sitt namn på varje rad i jourschemat.", "choice:deal");
+          if (c.hasFlag("teo-slutar")) c.say(12, "Ingen har jour efter 17 när driften startar. Petra frågar vem hon ska ringa på kvällen. Du skriver ditt eget nummer.", "choice:deal");
         }
       } else if (choice === "b") {
         if (o.motpartTrust >= 2 && o.promise !== "brutet" && !o.flags.includes("teo-slutar")) {
@@ -776,6 +786,11 @@ const digital: TrackDef = {
           c.receivable("Införande, andra delen", kr(D.rollout / 2), 32);
           c.bind(`Support 08–17 i tolv månader, ${f(D.counterMonthly)} i månaden`);
           c.flag("inforande");
+          c.recurring("Support och licens, Henrik", kr(D.counterMonthly), 41, 12);
+          if (c.hasFlag("jour")) {
+            c.recurring("Jourkonsult 06–22, uppsagd efter en månad", kr(-D.oncall), 32, 1);
+            c.say(13, "Jourkonsulten behövs inte på kontorstid. Avtalet sägs upp efter en månad.", "choice:deal");
+          }
           c.proof("Första införandeavtalet med återkommande intäkt");
         } else {
           c.say(11, "Henrik frågade Petra. Utan jour ville han inte ta beslutet.", "choice:deal");

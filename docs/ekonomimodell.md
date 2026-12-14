@@ -411,6 +411,6 @@ Varje val slumpas bland de tillgängliga. Siffrorna visar spridningen, inte vad 
 
 | Spår | Kassa vecka 9, median | Lägst / högst | Kassakriser per säsong | Brutna löften per säsong | Tar slut före vecka 15 utan nya pengar |
 |---|---:|---:|---:|---:|---:|
-| Digitalt beslutsstöd | 162 325 kr | 952 kr / 447 105 kr | 1,7 | 0,1 | 19 % |
-| Livsmedel | 58 884 kr | 397,20 kr / 310 586,60 kr | 5,1 | 0,1 | 79 % |
-| Medicinteknik | 707 000 kr | 5 185 kr / 3 437 500 kr | 1,8 | 0,1 | 5 % |
+| Digitalt beslutsstöd | 162 325 kr | 952 kr / 447 105 kr | 1,7 | 0,1 | 21 % |
+| Livsmedel | 76 258 kr | 397,20 kr / 321 656,40 kr | 5,0 | 0,1 | 82 % |
+| Medicinteknik | 802 500 kr | 618 kr / 3 437 500 kr | 1,8 | 0,1 | 5 % |

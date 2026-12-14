@@ -205,6 +205,7 @@ const medtech: TrackDef = {
           detail: "Pengarna kommer på likviddagen, torsdag dag 14.",
           binds: "Liv i styrelsen. Syndikatet kan stoppa budget, anställningar och nästa runda.",
           available: true,
+          control: "Liv röstar i styrelsen. Budget, nya anställningar och nästa kapitalrunda kräver syndikatets ja.",
         },
         {
           id: "b",
@@ -212,6 +213,7 @@ const medtech: TrackDef = {
           detail: "Liv lär fråga Sofia om er först.",
           binds: "Ny delägare utan vetorätt. Liv deltar i styrelsemöten utan rösträtt.",
           available: true,
+          control: "Liv hör allt i styrelsen men röstar inte. Ni och styrelsen beslutar som i dag.",
         },
         {
           id: "c",
@@ -244,6 +246,11 @@ const medtech: TrackDef = {
           c.say(14, `Emissionen registrerades. Syndikatet äger ${pct(M.livPpm)} av bolaget.`, "choice:deal");
         } else {
           c.say(11, "Liv ringde Sofia. Utan vetorätt ville syndikatet inte gå in nu.", "choice:deal");
+          // Liv säger varför och vad som skulle öppna förhandlingen igen.
+          c.say(11, o.flags.includes("verifierad")
+            ? "– Det är inte testet. Syndikatet har förlorat pengar på bolag där ingen kunde stoppa en dyr rekrytering. Ge oss veto över nästa kapitalrunda, så räcker det."
+            : "– Utan veto behöver syndikatet ett oberoende underlag. Ett test med samma protokoll på en annan mottagning. Eller veto bara över nästa kapitalrunda.", "choice:deal");
+          c.flag(`liv-avslag-${amount}`);
         }
       } else {
         c.say(11, "Du tackade nej. Liv sa att syndikatet möts igen i vecka 10.", "choice:deal");
@@ -251,6 +258,40 @@ const medtech: TrackDef = {
     },
   },
   requests: [
+    {
+      id: "liv-igen",
+      since: "sasong-1.1",
+      day: 12,
+      from: "Liv Norén",
+      role: "samordnare för ett syndikat av affärsänglar",
+      text: [
+        "Tisdag 09.20. Liv ringer. – Jag har pratat med syndikatet igen.",
+        "– Vi kan gå in med samma belopp om vi får veto över nästa kapitalrunda, men inte över budget och anställningar. Jag behöver besked i dag, emissionen ska registreras på torsdag.",
+      ],
+      options: [
+        { id: "veto-runda", label: "Ja: veto bara över nästa kapitalrunda", detail: "Pengarna kommer torsdag dag 14. Budget och anställningar beslutar ni själva." },
+        { id: "nej", label: "Nej tack, vi finansierar nästa steg på annat sätt", detail: "Inga pengar nu. Liv säger att syndikatet möts i vecka 10." },
+      ],
+      when: (c) => c.ctxFlags().some((f) => f.startsWith("liv-avslag-")),
+      resolve(c, reply) {
+        const amount = Number(c.ctxFlags().find((f) => f.startsWith("liv-avslag-"))!.slice("liv-avslag-".length));
+        if (reply === "veto-runda") {
+          c.add({ id: "M3-R-14-syndikat", day: 14, amount: kr(amount), label: "Nyemission till Livs syndikat", status: "avtalat", cause: "choice:request" });
+          c.dilute("Livs syndikat", M.livPpm);
+          c.bind("Syndikatet har vetorätt över nästa kapitalrunda");
+          c.bind("Liv Norén i styrelsen");
+          c.flag("syndikat");
+          c.flag("veto-runda");
+          c.say(14, `Emissionen registrerades. Syndikatet äger ${pct(M.livPpm)} av bolaget och kan stoppa nästa kapitalrunda.`, "choice:request");
+          c.rel("motpart", 1, "Liv fick ett ja på det hon faktiskt behövde.", "choice:request");
+        } else if (reply === "nej") {
+          c.say(12, "Du tackade nej. Liv sa att syndikatet möts i vecka 10 och att erbjudandet då prövas om.", "choice:request");
+        } else {
+          c.say(12, "Ingen svarade Liv före lunch. Syndikatet tog beslutet utan ert svar: de väntar till vecka 10.", "choice:request");
+          c.rel("motpart", -1, "Hon fick inget svar på ett erbjudande hon själv hade öppnat igen.", "choice:request");
+        }
+      },
+    },
     {
       id: "karin-kop",
       day: 6,
@@ -461,6 +502,7 @@ const livsmedel: TrackDef = {
         detail: `Råvara ${f(L.kg * L.kgCost)} måndag dag 11. Första betalningen kommer om sju veckor.`,
         binds: `${L.kg} kilo insatsvara i månaden till Holms Förädling i tolv månader.`,
         available: true,
+        control: "Lars bestämmer volymen i tolv månader. Ni köper råvara till varje leverans innan han betalar den förra.",
       },
       {
         id: "b",
@@ -483,6 +525,9 @@ const livsmedel: TrackDef = {
         c.add({ id: "L3-D-11-ravara", day: 11, amount: kr(-L.kg * L.kgCost), label: "Råvara till Holms Förädling, första leveransen", status: "avtalat", cause: "choice:deal" });
         c.say(13, `Första leveransen på ${L.kg} kilo gick till Holms Förädling. Fakturan på ${f(L.kg * L.kgPrice)} betalas om 45 dagar.`, "choice:deal");
         c.receivable(`Holms Förädling, ${L.kg} kilo`, kr(L.kg * L.kgPrice), 60);
+        // Andra leveransen: råvaran betalas innan den första fakturan är betald.
+        c.add({ id: "L3-D-41-ravara2", day: 41, amount: kr(-L.kg * L.kgCost), label: "Råvara till Holms Förädling, andra leveransen", status: "avtalat", cause: "choice:deal" });
+        c.receivable(`Holms Förädling, andra leveransen ${L.kg} kilo`, kr(L.kg * L.kgPrice), 88);
         c.bind(`${L.kg} kilo insatsvara i månaden till Holms Förädling i tolv månader, 45 dagars betalning`);
         c.flag("holm");
         if (c.hasFlag("ensamratt")) c.say(12, "Jonas Wik frågar om insatsvaran räknas in i ensamrätten. Avtalet säger inget om insatsvaror.", "choice:deal");
@@ -492,6 +537,8 @@ const livsmedel: TrackDef = {
           c.add({ id: "L3-D-11-ravara", day: 11, amount: kr(-L.kgSmall * L.kgCost), label: "Råvara till Holms Förädling, första leveransen", status: "avtalat", cause: "choice:deal" });
           c.say(13, `Första leveransen på ${L.kgSmall} kilo gick till Holms Förädling.`, "choice:deal");
           c.receivable(`Holms Förädling, ${L.kgSmall} kilo`, kr(L.kgSmall * L.kgPrice), 43);
+          c.add({ id: "L3-D-41-ravara2", day: 41, amount: kr(-L.kgSmall * L.kgCost), label: "Råvara till Holms Förädling, andra leveransen", status: "avtalat", cause: "choice:deal" });
+          c.receivable(`Holms Förädling, andra leveransen ${L.kgSmall} kilo`, kr(L.kgSmall * L.kgPrice), 71);
           c.bind(`${L.kgSmall} kilo insatsvara i månaden till Holms Förädling`);
           c.flag("holm");
         } else {

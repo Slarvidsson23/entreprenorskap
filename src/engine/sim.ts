@@ -1,3 +1,4 @@
+import { contentAtLeast } from "./version";
 import {
   dilute as diluteTable,
   feeOf,
@@ -247,6 +248,7 @@ export function simulate(track: TrackId, profile: ProfileId, choices: Choices, s
   const binds: Outcome["binds"] = carry ? carry.binds.map((b) => ({ ...b })) : [];
   const proofs: Outcome["proofs"] = carry ? carry.proofs.map((b) => ({ ...b })) : [];
   const debts: Debt[] = [];
+  const recurring: Outcome["recurring"] = [];
   const crises: CrisisRecord[] = [];
   let seq = 0;
   const nextId = (prefix: string) => `${prefix}${ch}-${++seq}`;
@@ -303,6 +305,14 @@ export function simulate(track: TrackId, profile: ProfileId, choices: Choices, s
       p.status = status;
       p.settledDay = lastDay;
     },
+    recurring: (label, perMonth, firstDay, months, cause = "choice:deal") => {
+      recurring.push({ label, perMonth, firstDay, months });
+      for (let m = 0; m < months; m++) {
+        let d = firstDay + 28 * m;
+        while (isWeekend(d)) d++;
+        events.push({ id: `rec-${ch}-${recurring.length}-${m + 1}`, day: d, amount: perMonth, label: `${label}, månad ${m + 1}`, status: "avtalat", cause, known: Math.max(lastDay, decisionDay) });
+      }
+    },
     receivable: (label, amount, due) => addReceivable({ id: nextId("r"), label, amount, due, known: Math.max(lastDay, decisionDay) }),
     chapter: ch,
     debt: (label, amount, due, lender) =>
@@ -328,6 +338,7 @@ export function simulate(track: TrackId, profile: ProfileId, choices: Choices, s
       return true;
     },
     hasFlag: (name) => flags.has(name),
+    ctxFlags: () => [...flags],
   };
 
   // En fordran är inte kassa. Betalningen på förfallodagen blir en kassapost som pekar på fordran,
@@ -404,9 +415,13 @@ export function simulate(track: TrackId, profile: ProfileId, choices: Choices, s
 
   // Verifieringsmedel via innovationskontoret: beslut efter två veckor, utbetalning mot redovisade kostnader.
   at(0);
+  // Stegen: samtal, ansökan, besked, genomfört test, redovisning och utbetalning.
   if (k.noor && choices.offer !== "C") {
-    ctx.say(13, `Innovationskontoret beviljade ${formatKr(GRANT)} i verifieringsmedel. Pengarna betalas ut mot redovisade kostnader, tidigast om fyra veckor.`, "action:noor");
-    addReceivable({ id: nextId("r"), label: "Beviljade verifieringsmedel", amount: GRANT, due: 42, known: 13, grant: true });
+    ctx.say(0, "Du skrev ansökan på kvällen: vad testet ska pröva, vilket resultat som avgör nästa steg, vem som ansvarar och när det ska vara klart.", "action:noor");
+    ctx.say(13, `Innovationskontoret beviljade ${formatKr(GRANT)} i verifieringsmedel. Pengarna betalas ut när testet är gjort och kostnaderna redovisade, tidigast om fyra veckor.`, "action:noor");
+    addReceivable({ id: nextId("r"), label: "Beviljade verifieringsmedel, betalas efter redovisning", amount: GRANT, due: 42, known: 13, grant: true });
+  } else if (k.noor) {
+    ctx.say(1, "Noor ringde tillbaka. Utan ett test att genomföra finns inget att söka för just nu. Hon föreslår ett nytt samtal när nästa steg är bestämt.", "action:noor");
   }
 
   // Hemma.
@@ -465,7 +480,7 @@ export function simulate(track: TrackId, profile: ProfileId, choices: Choices, s
       for (const e of events) if (e.day === d && e.voided === undefined && e.ref && debts.find((x) => x.id === e.ref)?.lender === "privat") privateCash += -e.amount;
       const bal = projectBalance(START, events, d)[d].balance;
       if (bal < 0) resolveCrisis(d, -bal);
-      for (const r of reqDefs.filter((x) => x.day === d)) {
+      for (const r of reqDefs.filter((x) => x.day === d && (!x.since || contentAtLeast(choices.content, x.since)))) {
         at(d);
         if (!r.when(ctx)) continue;
         const raw = choices.replies?.[r.id];
@@ -607,6 +622,7 @@ export function simulate(track: TrackId, profile: ProfileId, choices: Choices, s
     failedAssumptions,
     crises,
     debts,
+    recurring,
     people: { ...people, [def.motpart.name]: relations.motpart.end },
     requests,
     flags: [...new Set([...flags, `k${ch}-klar`])].sort(),

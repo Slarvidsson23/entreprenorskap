@@ -21,6 +21,7 @@ export interface Slot {
   name: string; // "Digitalt beslutsstöd, genomspel 3" eller "… omspel från klockan 16"
   savedAt: string; // ISO-tid
   save: SaveFile;
+  parent?: { id: string; from: string }; // för ett omspel: originalet och punkten det spelades om från
 }
 
 export interface KV {
@@ -89,7 +90,7 @@ export class Store {
   }
 
   /** Skriv det aktiva genomspelet. Vägrar om en annan flik har sparat något nyare. */
-  write(id: string, name: string, save: SaveFile): SaveResult {
+  write(id: string, name: string, save: SaveFile, parent?: Slot["parent"]): SaveResult {
     if (!this.kv) return { ok: false, reason: "fel", message: "Webbläsaren tillåter inte lagring här." };
     const stored = this.current();
     if (stored && this.seen && (stored.id !== this.seen.id || stored.rev !== this.seen.rev)) {
@@ -101,7 +102,7 @@ export class Store {
       return { ok: false, reason: "konflikt", message: "Ett annat genomspel är sparat i en annan flik." };
     }
     const rev = (stored && stored.id === id ? stored.rev : 0) + 1;
-    const slot: Slot = { id, rev, name, savedAt: new Date().toISOString(), save };
+    const slot: Slot = { id, rev, name, savedAt: new Date().toISOString(), save, ...(parent ? { parent } : {}) };
     try {
       this.kv.setItem(KEY, JSON.stringify(slot));
     } catch (e) {

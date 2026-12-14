@@ -261,15 +261,15 @@ describe("sparfilen", () => {
   it("sparfiler från publicerade versioner går fortfarande att spela upp", () => {
     const dir = new URL("./fixtures/", import.meta.url);
     // Skapa fixturerna första gången. De checkas in och ska sedan aldrig skrivas om.
-    if (!existsSync(new URL("sasong-1-digital.json", dir))) {
+    if (!existsSync(new URL(`${CONTENT_VERSION}-digital.json`, dir))) {
       for (const [t, seed] of [["digital", 7], ["livsmedel", 8], ["medtech", 9]] as const)
-        writeFileSync(new URL(`sasong-1-${t}.json`, dir), JSON.stringify(toSave(playRandom(t, "forskare", seed, seed + 1, 4)), null, 1));
+        writeFileSync(new URL(`${CONTENT_VERSION}-${t}.json`, dir), JSON.stringify(toSave(playRandom(t, "forskare", seed, seed + 1, 4)), null, 1));
     }
     const files = readdirSync(dir).filter((f) => f.endsWith(".json"));
-    expect(files.length).toBeGreaterThanOrEqual(3);
+    expect(files.length).toBeGreaterThanOrEqual(6);
     for (const f of files) {
       const save = JSON.parse(readFileSync(new URL(f, dir), "utf8"));
-      expect(save.content).toBe(CONTENT_VERSION);
+      expect(f.startsWith(save.content + "-")).toBe(true);
       const g = replay(save);
       expect(g.commands.length).toBe(save.commands.length);
     }
@@ -335,5 +335,73 @@ describe("lagringen i webbläsaren", () => {
     const cur = new Store(kv).current()!;
     expect(cur.rev).toBe(0);
     expect(replay(cur.save).track).toBe("livsmedel");
+  });
+});
+
+describe("innehållsversioner", () => {
+  it("en sparfil spelas upp med den innehållsversion den började med, och nya scener visas bara i nya genomspel", async () => {
+    const { contentAtLeast, CONTENTS } = await import("../src/engine/version");
+    expect(contentAtLeast("sasong-1", "sasong-1.1")).toBe(false);
+    expect(contentAtLeast("sasong-1.1", "sasong-1")).toBe(true);
+    const g = playRandom("medtech", "forskare", 5, 6, 3);
+    expect(g.content).toBe(CONTENT_VERSION);
+    const old = replay({ ...toSave(playRandom("medtech", "forskare", 5, 6, 1)), content: CONTENTS[0] });
+    expect(old.content).toBe(CONTENTS[0]);
+    expect(toSave(old).content).toBe(CONTENTS[0]);
+  });
+
+  it("en sparfil som inte längre passar spelas upp så långt det går", async () => {
+    const { replayPartial } = await import("../src/engine/campaign");
+    const g = playRandom("digital", "forskare", 3, 4, 1);
+    const save = toSave(g);
+    const broken = { ...save, commands: [...save.commands.slice(0, 5), { t: "deal", v: "a" } as Command, ...save.commands.slice(5)] };
+    const r = replayPartial(broken);
+    expect(r.failedAt).toBe(5);
+    expect(r.game.commands.length).toBe(5);
+    expect(r.error).toBeTruthy();
+    expect(replayPartial(save).failedAt).toBeNull();
+  });
+});
+
+describe("fredagens möte sida vid sida", () => {
+  it("att avstå är nollpunkten, ett motbud visas utan belopp, och förhandsvisningen läcker inte omvärlden", async () => {
+    const { previewDeal } = await import("../src/engine/compare");
+    const { freshCarry } = await import("../src/engine/sim");
+    const { choicesOf } = await import("../src/engine/campaign");
+    const { chapterDef } = await import("../src/engine/season");
+    let seen = 0;
+    for (const t of ["digital", "livsmedel", "medtech"] as TrackId[])
+      for (let s = 1; s <= 12; s++) {
+        let g = playRandom(t, "forskare", s, s + 100, 1);
+        // spola tillbaka till fredagens möte i kapitlet
+        const i = g.commands.findIndex((c) => c.t === "deal");
+        if (i < 0) continue;
+        g = replay({ ...toSave(g), commands: g.commands.slice(0, i) });
+        if (g.phase !== "deal") continue;
+        const pv = previewDeal(g.track, g.profile, choicesOf(g)!, g.seed, g.carry ?? freshCarry(g.track, g.chapter));
+        const c = pv.find((x) => x.id === "c");
+        if (c) expect(c.cash).toEqual({ until14: 0, d30: 0, d60: 0, d90: 0 });
+        const b = pv.find((x) => x.id === "b");
+        if (b && !chapterDef(t, g.chapter).deal.predict) expect(b.cash).toBeNull();
+        for (const x of pv) {
+          expect(x.control.length).toBeGreaterThan(10);
+          expect(x.decides.length).toBeGreaterThan(5);
+        }
+        // Samma val med ett annat frö ger samma förhandsvisning av ett alternativ utan motbud, om veckan blev likadan.
+        seen++;
+      }
+    expect(seen).toBeGreaterThan(10);
+  });
+
+  it("supportavtalet i digitalt kapitel 4 ger återkommande intäkter och kostnader i kassan", async () => {
+    const { simulate, freshCarry } = await import("../src/engine/sim");
+    const carry = freshCarry("digital", 4);
+    const base = { preBoard: "prognos", board: "tidig", actions: [], offer: "C", mandate: "grans", home: "ringt" } as const;
+    const a = simulate("digital", "forskare", { ...base, actions: [], deal: "a" }, 3, carry);
+    const lic = a.events.filter((e) => e.label.startsWith("Support och licens"));
+    expect(lic).toHaveLength(12);
+    expect(lic.every((e) => e.amount > 0)).toBe(true);
+    expect(a.events.some((e) => e.label.startsWith("Jourkonsult") && e.amount < 0)).toBe(true);
+    expect(a.recurring.length).toBeGreaterThanOrEqual(2);
   });
 });

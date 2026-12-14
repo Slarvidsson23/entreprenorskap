@@ -24,7 +24,7 @@ button,input{font:inherit}:focus-visible{outline:3px solid var(--red);outline-of
 header{background:var(--head);color:#fff;padding:14px clamp(16px,4vw,40px);display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap}
 header h1{font:700 18px var(--sans);margin:0;letter-spacing:.01em}#clock{font-size:15px;opacity:.9}.head-right{display:flex;flex-direction:column;align-items:flex-end;gap:2px}.savestate{font-size:13px;opacity:.85}.savestate .save-bad{font-weight:700;background:var(--red);color:var(--panel);padding:0 6px;border-radius:4px}@media(max-width:600px){.head-right{align-items:flex-start}}
 main{max-width:1240px;margin:0 auto;padding:24px clamp(16px,4vw,40px) 60px;display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:28px}
-body[data-stage=start] main,body[data-stage=end] main{grid-template-columns:minmax(0,1fr)}
+body[data-stage=start] main,body[data-stage=end] main,body[data-stage=roll] main{grid-template-columns:minmax(0,1fr)}
 #story{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:clamp(18px,3vw,36px)}
 #story>p,#story .result p,.lead{font:18px/1.6 var(--serif);max-width:68ch}
 #story p.line{padding-left:1em}.lead{font-size:20px}
@@ -74,10 +74,13 @@ a.button{display:inline-flex;align-items:center;min-height:46px;padding:10px 18p
 .small-btn{min-height:40px;padding:6px 14px;border-radius:10px;border:1px solid var(--green);background:var(--panel);color:var(--green);font-weight:600;cursor:pointer}
 label.file{display:inline-flex;gap:8px;align-items:center;flex-wrap:wrap}
 textarea{width:100%;font:14px/1.4 ui-monospace,monospace;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px}
-.chart-summary{font-size:14px;margin:4px 0 0}.jump-row{margin:0 0 12px}.jump{display:none;min-height:40px!important}
-@media(max-width:900px){.jump{display:inline-flex}}
+.chart-summary{font-size:14px;margin:4px 0 0}.jump-row{margin:0 0 12px}#story a.jump{display:none;min-height:40px}
+@media(max-width:900px){#story a.jump{display:inline-flex}}.jump-row:has(a.jump){margin:0}@media(min-width:901px){.jump-row{display:none}}
 .upcoming td:first-child{white-space:nowrap}
 @media(max-width:600px){.upcoming thead{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}.upcoming tr{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;padding:8px 0;border-bottom:1px solid var(--line)}.upcoming td{border:0;padding:0}.upcoming td.num{grid-column:2;text-align:left}.upcoming td:nth-child(2){grid-column:2}.upcoming td:nth-child(3){grid-column:2;color:var(--muted);font-size:13px}}
+.gloss{margin:0 0 14px;font-size:14px;border:1px solid var(--line);border-radius:10px;padding:6px 14px}.gloss summary{cursor:pointer;color:var(--green);font-weight:600}.gloss dt{font-weight:600;margin-top:6px}.gloss dd{margin:0;color:var(--ink)}
+.receipt{margin:14px 0}.receipt ol{margin:0;padding-left:20px}.compare-table td{font-size:13px}tr.differs td{background:var(--pale)}
+.role-card{margin-top:18px;border-left:4px solid var(--green)}.private{border-left:4px solid var(--red)}
 .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 </style>
 <style>

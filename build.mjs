@@ -18,7 +18,7 @@ const r = await build({
   },
 });
 const js = r.outputFiles[0].text.replace(/<\/script/g, "<\\/script");
-const html = readFileSync("src/ui/index.html", "utf8").replace("<!--APP-->", `<script>{${js}}</script>`);
+const html = readFileSync("src/ui/index.html", "utf8").replace("<!--APP-->", () => `<script>{${js}}</script>`); // som funktion: annars tolkas $& i koden
 mkdirSync("dist", { recursive: true });
 writeFileSync("dist/index.html", html);
 console.log("dist/index.html", html.length, "bytes", JSON.parse(env("SUPABASE_URL")) ? "(med Supabase)" : "(utan Supabase)");

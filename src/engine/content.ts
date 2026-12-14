@@ -493,12 +493,14 @@ const medtech: TrackDef = {
           detail: o.move === "vantar" ? `${f(M.adrianLow)} nu, resten efter ett nytt godkänt test.` : `${f(M.adrian)} på måndag dag 11.`,
           binds: "Exklusiv distribution i Norden i 24 månader.",
           available: true,
+          control: "Adrian bestämmer var och hur produkten säljs i Norden i två år. Ingen ägarandel, ingen styrelseplats.",
         },
         {
           id: "b",
           label: ester ? `Ta in Ester: ${f(ester.amount)} för ${pct(ester.ppm)}` : "Ta in Ester som delägare",
           detail: "Pengarna kommer på likviddagen, torsdag dag 14. Hon får en månadsrapport.",
           binds: "Ny delägare med rätt till information varje månad.",
+          control: "Ester får en månadsrapport och röstar på bolagsstämman med sin andel. Hon sitter inte i styrelsen.",
           available: !!ester,
           why: ester ? undefined : "Ester vill se ett oberoende verifierat resultat först.",
         },
@@ -512,6 +514,7 @@ const medtech: TrackDef = {
       ];
     },
     counterAccepted: (o) => !!esterTerms(o),
+    predict: { question: "Vill Ester investera med det underlag ni har efter veckans test?", yes: "Ja, hon investerar", no: "Nej, hon vill se mer först" },
     resolve(c, choice, o) {
       if (choice === "a") {
         const amount = o.move === "vantar" ? M.adrianLow : M.adrian;

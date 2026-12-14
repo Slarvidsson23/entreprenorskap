@@ -24,7 +24,8 @@ import type {
 } from "./types";
 
 export const SAVE_VERSION = 4;
-export const CONTENT_VERSION = "sasong-1";
+import { CONTENTS, CONTENT_VERSION } from "./version";
+export { CONTENT_VERSION };
 
 export type Command =
   | { t: "pre"; v: PreBoard }
@@ -64,8 +65,10 @@ export interface ChapterSummary {
   motpart: string;
   promise: string | null;
   move: string;
+  offer: string | null;
   deal: DealChoice | null;
   dealLabel: string | null;
+  debts: number; // obetalda lån dag 14, öre
   dealAccepted: boolean | null;
   hits: number;
   of: number;
@@ -81,6 +84,7 @@ export interface Game {
   results: ChapterSummary[];
   profile: ProfileId;
   seed: number;
+  content: string; // innehållsversionen genomspelet började med
   commands: Command[];
   phase: Phase;
   day: number; // dagen grundaren befinner sig på
@@ -103,9 +107,9 @@ export interface Game {
 /** Dagar då spelet stannar. Helgen visas som ett stopp på söndagen. */
 export const STOPS = [0, 1, 3, 4, 5, 6, 7, 8, 10, 11, 12, 13, 14];
 
-export function newGame(track: TrackId, profile: ProfileId, seed: number, chapter = 1): Game {
+export function newGame(track: TrackId, profile: ProfileId, seed: number, chapter = 1, content: string = CONTENT_VERSION): Game {
   return {
-    track, profile, seed, commands: [], phase: "preboard", day: 0, prevDay: -1, chapter, carry: null, results: [],
+    track, profile, seed, content, commands: [], phase: "preboard", day: 0, prevDay: -1, chapter, carry: null, results: [],
     preBoard: null, board: null, actions: [], blocksDone: false, prediction: null,
     offer: null, mandate: null, home: null, crises: {}, replies: {}, warning: null, prediction2: null, deal: null,
   };
@@ -116,6 +120,7 @@ export function choicesOf(g: Game): Choices | null {
   return {
     preBoard: g.preBoard, board: g.board, actions: g.actions, offer: g.offer, mandate: g.mandate, home: g.home ?? "ringt",
     prediction: g.prediction ?? undefined, crises: g.crises, replies: g.replies, warning: g.warning ?? undefined, deal: g.deal ?? undefined,
+    content: g.content,
   };
 }
 
@@ -237,7 +242,7 @@ export function apply(g0: Game, cmd: Command): Game {
       if (g.chapter >= SEASON_LENGTH) fail("Säsongen är slut");
       const o = outcomeOf(g)!;
       const next: Game = {
-        ...newGame(g.track, g.profile, g.seed, g.chapter + 1),
+        ...newGame(g.track, g.profile, g.seed, g.chapter + 1, g.content),
         commands: g.commands,
         carry: carryFrom(g.track, o),
         results: [...g.results, summarize(g, o)],
@@ -264,8 +269,10 @@ export function summarize(g: Game, o: Outcome): ChapterSummary {
     motpart: def.motpart.name,
     promise: p ? p.status : null,
     move: o.counterpartMove,
+    offer: g.offer ? def.offers[g.offer].label : null,
     deal: g.deal,
     dealLabel: opt?.label ?? null,
+    debts: o.debts.filter((d) => !o.events.some((e) => e.ref === d.id && e.voided === undefined && e.day <= HORIZON)).reduce((a, d) => a + d.amount, 0),
     dealAccepted: o.dealAccepted,
     hits: (s1?.hits ?? 0) + (s2?.hits ?? 0),
     of: (s1 ? 3 : 0) + (s2 ? 2 : 0),
@@ -314,7 +321,7 @@ export function validateSave(x: unknown): SaveFile {
   if (typeof s.v !== "number" || !Array.isArray(s.commands)) fail("Det här är ingen sparfil från spelet.");
   if (s.v < SAVE_VERSION) fail(`Sparfilen kommer från en äldre version av spelet (version ${s.v}). Den här versionen läser version ${SAVE_VERSION}, och äldre genomspel går inte att spela upp.`);
   if (s.v > SAVE_VERSION) fail(`Sparfilen kommer från en nyare version av spelet (version ${s.v}). Ladda om sidan och försök igen.`);
-  if (s.content !== undefined && s.content !== CONTENT_VERSION) fail(`Sparfilen hör till innehållet ”${s.content}”. Den här versionen har innehållet ”${CONTENT_VERSION}”.`);
+  if (s.content !== undefined && !(CONTENTS as readonly string[]).includes(s.content)) fail(`Sparfilen hör till innehållet ”${s.content}”, som den här versionen av spelet inte känner till. Den läser ${CONTENTS.join(", ")}. Ladda om sidan och försök igen.`);
   s.commands.forEach((c, i) => {
     if (!c || typeof c !== "object" || !(c.t in COMMAND_FIELDS)) fail(`Kommando ${i + 1} i sparfilen är okänt.`);
     for (const f of COMMAND_FIELDS[c.t as Command["t"]]) if (!(f in c)) fail(`Kommando ${i + 1} (${c.t}) saknar fältet ${f}.`);
@@ -327,7 +334,7 @@ export function replay(save: SaveFile): Game {
   if (!["livsmedel", "medtech", "digital"].includes(save.track)) fail("Okänt spår i sparfilen");
   if (save.profile !== "forskare" && save.profile !== "bransch") fail("Okänd profil i sparfilen");
   if (!Number.isSafeInteger(save.seed)) fail("Ogiltigt frö i sparfilen");
-  let g = newGame(save.track, save.profile, save.seed);
+  let g = newGame(save.track, save.profile, save.seed, 1, save.content ?? CONTENTS[0]);
   save.commands.forEach((c, i) => {
     try {
       g = step(g, c);
@@ -338,8 +345,25 @@ export function replay(save: SaveFile): Game {
   return g;
 }
 
+/**
+ * Spela upp så långt det går. Om ett kommando inte längre passar (till exempel efter en ändring i
+ * innehållet) stannar uppspelningen före det, och spelaren kan fortsätta därifrån.
+ */
+export function replayPartial(save: SaveFile): { game: Game; failedAt: number | null; error: string | null; where: string } {
+  validateSave(save);
+  let g = newGame(save.track, save.profile, save.seed, 1, save.content ?? CONTENTS[0]);
+  for (let i = 0; i < save.commands.length; i++) {
+    try {
+      g = step(g, save.commands[i]);
+    } catch (e) {
+      return { game: g, failedAt: i, error: (e as Error).message, where: `kapitel ${g.chapter}, dag ${g.day}` };
+    }
+  }
+  return { game: g, failedAt: null, error: null, where: `kapitel ${g.chapter}, dag ${g.day}` };
+}
+
 export function toSave(g: Game): SaveFile {
-  return { v: SAVE_VERSION, content: CONTENT_VERSION, track: g.track, profile: g.profile, seed: g.seed, commands: g.commands };
+  return { v: SAVE_VERSION, content: g.content, track: g.track, profile: g.profile, seed: g.seed, commands: g.commands };
 }
 
 /** Spola tillbaka till ett tidigare läge: behåll de första `n` kommandona. */
