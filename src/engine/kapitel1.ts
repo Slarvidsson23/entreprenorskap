@@ -336,7 +336,7 @@ const livsmedel: TrackDef = {
   },
   warning: [
     "Tisdag 16.40. Samira ringer från provköket.",
-    "– Restaurangen på Söder har skickat en bild. Hinkarna från i fredags har skilt sig. Nadia vet inte om det än. Morgondagens lunch är bokad.",
+    "– Restaurangen på Söder har skickat en bild. Hinkarna från i måndags har skilt sig. Nadia vet inte om det än. Morgondagens lunch är bokad.",
     "Hon har inget mandat att lova Nadia något.",
   ],
   resolve(c: Ctx) {
