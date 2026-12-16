@@ -35,10 +35,10 @@ tests/                  automatiska tester
 
 ## Supabase
 
-Projekt: `itwpwnvpjbzlitfjrdfo`. Tabellen `playthroughs` tar emot genomspel som spelaren själv väljer att skicka från veckobrevet. Den publika anon-nyckeln får bara lägga till rader (RLS); läsning sker i Supabase med inloggat konto eller service-nyckel.
+Projekt: `rixiftltsgzfacqtnuxt` (delas med Ledarskapsspelet sedan 2026-12-16 för att spara kostnad; det tidigare egna projektet `itwpwnvpjbzlitfjrdfo` är nedlagt). Tabellen `public.playthroughs` (plural; Ledarskapsspelets egen tabell heter `playthrough`) tar emot genomspel som spelaren själv väljer att skicka från veckobrevet. Den publika anon-nyckeln får bara lägga till rader (RLS); läsning sker i Supabase med inloggat konto eller service-nyckel.
 
 - Bygget använder projektets adress och publika nyckel som standard (`build.mjs`). Sätt `SUPABASE_URL=""` för ett bygge utan insamling; då syns inte knappen.
-- Tabellen skapades 2026-12-14 (migrering `20261214084546_playthroughs`). Nya schemaändringar läggs som nya filer i `supabase/migrations/` och körs via Supabase-connectorn, med `supabase db push`, eller av `.github/workflows/supabase.yml` när hemligheterna `SUPABASE_ACCESS_TOKEN` och `SUPABASE_DB_PASSWORD` finns.
+- Tabellen skapades 2026-12-14 (migreringarna i `supabase/migrations/`) och återskapades i det delade projektet 2026-12-16 som en samlad migrering, `entreprenorsspelet_playthroughs`. Projektets migreringshistorik delas med Ledarskapsspelet, så kör aldrig `supabase db push` från det här repot mot det: lägg nya schemaändringar som nya filer i `supabase/migrations/` och kör dem via Supabase-connectorn. Arbetsflödet `.github/workflows/supabase.yml` körs därför bara för hand.
 - Prototypen som publiceras på claude.ai kan inte nå Supabase (sidans säkerhetsregler blockerar anrop till andra adresser). Insamling kräver egen publicering, till exempel GitHub Pages.
 
 ## Publicering
