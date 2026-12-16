@@ -44,4 +44,4 @@ Entreprenörskapslyftet är ett webbaserat textdrama på svenska för vuxna som 
 
 ## Supabase
 
-Projektreferens `itwpwnvpjbzlitfjrdfo`. Schemaändringar görs som nya filer i `supabase/migrations/` med tidsstämpel i namnet; ändra aldrig en migrering som redan körts. Om en migrering körs via Supabase-connectorn får den en ny version i databasen: döp om filen så att tidsstämpeln stämmer med `list_migrations`. Anon-rollen får bara `INSERT` på `playthroughs`. Använd aldrig service_role-nyckeln i webbsidan.
+Projektreferens `rixiftltsgzfacqtnuxt`, som sedan 2026-12-16 delas med Ledarskapsspelet (det tidigare egna projektet `itwpwnvpjbzlitfjrdfo` är nedlagt). Spelets tabell är `public.playthroughs`; rör inte Ledarskapsspelets tabeller, funktioner eller edge functions. Migreringshistoriken delas, så kör aldrig `supabase db push` härifrån. Schemaändringar görs som nya filer i `supabase/migrations/` med tidsstämpel i namnet och körs via Supabase-connectorn; döp om filen så att tidsstämpeln stämmer med `list_migrations`. Ändra aldrig en migrering som redan körts. Anon-rollen får bara `INSERT` på `playthroughs`. Använd aldrig service_role-nyckeln i webbsidan.

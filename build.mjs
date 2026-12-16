@@ -4,8 +4,8 @@ import { readFileSync, writeFileSync, mkdirSync } from "fs";
 // Supabase-projektets adress och publika nyckel. Nyckeln är gjord för att ligga i webbsidor;
 // tabellens RLS tillåter bara INSERT. Sätt SUPABASE_URL och SUPABASE_ANON_KEY till "" för ett bygge utan insamling.
 const DEFAULTS = {
-  SUPABASE_URL: "https://itwpwnvpjbzlitfjrdfo.supabase.co",
-  SUPABASE_ANON_KEY: "sb_publishable_qLJw79KvYucWEjwpbFXbLQ_9aVJ7CS0",
+  SUPABASE_URL: "https://rixiftltsgzfacqtnuxt.supabase.co",
+  SUPABASE_ANON_KEY: "sb_publishable_KnSzFrbPGkwBb-fzcVq3rw_vxv7zSro",
 };
 const env = (k) => JSON.stringify(process.env[k] ?? DEFAULTS[k]);
 const pkg = JSON.parse(readFileSync("package.json", "utf8"));
